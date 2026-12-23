@@ -139,7 +139,7 @@ function updateSelection() {
   $('#quantity').textContent = '已选 ' + selected.size + ' 个账号';
   $('#select-matches').hidden = selected.size === filtered.length || visible.length === filtered.length;
   $('#select-matches').textContent = '选择全部 ' + filtered.length + ' 条';
-  $('#export-api').disabled = !filtered.length;
+  $('#export-file').disabled = $('#export-api').disabled = !filtered.length;
   $('#api').disabled = !accounts.length;
 }
 
@@ -149,7 +149,49 @@ function dialogActions(confirm) {
   return actions;
 }
 
-function exportPanel(selectedOnly, account) {
+function downloadFile(name, extension, text) {
+  const types = { csv: 'text/csv', txt: 'text/plain', json: 'application/json' };
+  const blob = new Blob([extension === 'csv' ? '\uFEFF' : '', text], {
+    type: types[extension] + ';charset=utf-8'
+  });
+  const file = element('a');
+  file.href = URL.createObjectURL(blob);
+  file.download = name + '.' + extension;
+  document.body.append(file);
+  try {
+    file.click();
+  } finally {
+    file.remove();
+    setTimeout(() => URL.revokeObjectURL(file.href), 30000);
+  }
+}
+
+function csvCell(value) {
+  const text = String(value ?? '');
+  const safe = /^\s*[=+\-@]/.test(text) ? "'" + text : text;
+  return '"' + safe.replaceAll('"', '""') + '"';
+}
+
+const accountFields = {
+  name: '账号名称', guid: 'GUID', group: '分组', status: '上次拉取结果', lastPulledAt: '上次拉取时间（UTC）'
+};
+
+function serializeAccounts(items, format) {
+  const rows = items.map(account => ({
+    name: account.name,
+    guid: account.guid,
+    group: account.group,
+    status: states[account.state],
+    lastPulledAt: account.pulled === null ? null : new Date(account.pulled).toISOString()
+  }));
+  if (format === 'json') return JSON.stringify(rows, null, 2) + '\n';
+  const fields = Object.keys(accountFields);
+  const lines = rows.map(row => fields.map(field => csvCell(row[field])).join(','));
+  return [Object.values(accountFields).join(','), ...lines].join('\r\n') + '\r\n';
+}
+
+function exportPanel(kind, selectedOnly = false, account) {
+  const isFile = kind === 'accounts';
   const scope = element('select', 'account-select');
   scope.setAttribute('aria-label', '导出范围');
   const choices = [];
@@ -166,40 +208,53 @@ function exportPanel(selectedOnly, account) {
   scope.disabled = choices.length === 1;
   const format = element('select', 'account-select');
   format.setAttribute('aria-label', '文件格式');
-  format.add(new Option('TXT · 每行一个示例地址', 'txt'));
-  format.add(new Option('CSV · 账号名称、GUID、示例地址', 'csv'));
+  if (isFile) {
+    format.add(new Option('CSV · 适合 Excel 打开', 'csv'));
+    format.add(new Option('JSON · 结构化数据', 'json'));
+  } else {
+    format.add(new Option('TXT · 每行一个示例地址', 'txt'));
+    format.add(new Option('CSV · 账号名称、GUID、示例地址', 'csv'));
+  }
   const preview = element('pre', 'export-preview');
-  const address = account => 'https://telehub.invalid/notification-status/' + account.guid;
-  const download = button('下载 TXT', () => {
+  preview.setAttribute('aria-live', 'polite');
+  const address = item => 'https://telehub.invalid/notification-status/' + item.guid;
+  const fileName = items => 'TeleHub-' + kind + '-' + items.length;
+  const download = button('下载', () => {
     const items = choices[scope.selectedIndex];
-    const csv = format.value === 'csv';
-    const lines = csv
-      ? ['账号名称,GUID,通知状态示例地址', ...items.map(a =>
-          '"' + a.name.replaceAll('"', '""') + '",' + a.guid + ',' + address(a))]
-      : items.map(address);
-    const blob = new Blob([csv ? '\uFEFF' : '', lines.join('\r\n') + '\r\n'], {
-      type: csv ? 'text/csv;charset=utf-8' : 'text/plain;charset=utf-8'
-    });
-    const file = element('a');
-    file.href = URL.createObjectURL(blob);
-    file.download = 'TeleHub-status-' + items.length + '.' + format.value;
-    document.body.append(file);
-    file.click();
-    file.remove();
-    setTimeout(() => URL.revokeObjectURL(file.href), 30000);
+    try {
+      if (isFile) {
+        downloadFile(fileName(items), format.value, serializeAccounts(items, format.value));
+      } else {
+        const lines = format.value === 'csv'
+          ? ['账号名称,GUID,通知状态示例地址', ...items.map(a => csvCell(a.name) + ',' + a.guid + ',' + address(a))]
+          : items.map(address);
+        downloadFile(fileName(items), format.value, lines.join('\r\n') + '\r\n');
+      }
+    } catch {
+      announce('文件生成失败，请重试');
+      return;
+    }
     $('dialog').close();
-    announce('已生成 ' + items.length + ' 个账号的示例地址');
+    announce(isFile ? '已导出 ' + items.length + ' 个账号' : '已生成 ' + items.length + ' 个账号的示例地址');
   }, 'primary', 'download');
   function refreshPreview() {
     const items = choices[scope.selectedIndex];
-    preview.textContent = address(items[0]);
+    preview.textContent = isFile ? fileName(items) + '.' + format.value : address(items[0]);
     download.lastChild.textContent = '下载 ' + format.value.toUpperCase();
   }
   scope.onchange = format.onchange = refreshPreview;
   refreshPreview();
-  openPanel('导出 API', element('p', '', '仅导出通知状态的模拟地址，无法联网调用。'),
+  const description = isFile
+    ? '仅导出账号列表，不包含手机号、会话文件或拉取记录。'
+    : '仅导出通知状态的模拟地址，无法联网调用。';
+  const fields = element('div', 'export-fields');
+  if (isFile) {
+    for (const label of Object.values(accountFields)) fields.append(element('span', '', label));
+  }
+  openPanel(isFile ? '导出文件' : '导出 API', element('p', '', description),
     element('h3', '', '导出范围'), scope, element('h3', '', '文件格式'), format,
-    element('h3', '', account ? '地址预览' : '首条地址预览'), preview, dialogActions(download));
+    ...(isFile ? [element('h3', '', '账号字段'), fields] : []),
+    element('h3', '', isFile ? '文件名' : account ? '地址预览' : '首条地址预览'), preview, dialogActions(download));
 }
 
 function confirmAccounts(remove, targets = selected) {
@@ -265,7 +320,8 @@ function toggleAccountMenu(account, trigger) {
   trigger.setAttribute('aria-expanded', 'true');
   accountMenu.setAttribute('aria-label', account.name + ' 的操作');
   const actions = [
-    ['导出 API', 'download', () => exportPanel(true, account)],
+    ['导出 API', 'download', () => exportPanel('status', true, account)],
+    ['导出文件', 'file', () => exportPanel('accounts', true, account)],
     ['重置 GUID', 'reset', () => confirmAccounts(false, new Set([account]))],
     ['移动分组', 'folder', () => moveGroup(account)],
     ['删除账号', 'trash', () => confirmAccounts(true, new Set([account]))]
@@ -420,7 +476,7 @@ function clearFilters() {
 
 function openPanel(title, ...content) {
   const glyph = {
-    '账号详情': 'eye', 'API 预览': 'code', '导出 API': 'download', '批量导入 Session': 'upload',
+    '账号详情': 'eye', 'API 预览': 'code', '导出 API': 'download', '导出文件': 'file', '批量导入 Session': 'upload',
     '删除账号': 'trash', '重置 GUID': 'reset', '移动分组': 'folder', '添加代理': 'server', '编辑代理': 'server'
   }[title];
   $('#title').replaceChildren(icon(glyph), title);
@@ -575,8 +631,10 @@ $('#select-matches').onclick = () => {
   filtered.forEach(account => selected.add(account));
   render();
 };
-$('#export-api').onclick = () => exportPanel(false);
-$('#bulk-export').onclick = () => exportPanel(true);
+$('#export-api').onclick = () => exportPanel('status');
+$('#bulk-export').onclick = () => exportPanel('status', true);
+$('#export-file').onclick = () => exportPanel('accounts');
+$('#bulk-file').onclick = () => exportPanel('accounts', true);
 $('#reset-guid').onclick = () => confirmAccounts(false);
 $('#delete-accounts').onclick = () => confirmAccounts(true);
 $('#move').onclick = () => moveGroup();
@@ -732,7 +790,7 @@ for (const item of navigation) {
     item.setAttribute('aria-current', 'page');
     for (const tab of navigation) $('#' + tab.dataset.view).hidden = tab !== item;
     $('#api').hidden = view !== 'accounts' && view !== 'history';
-    $('#import').hidden = $('#export-api').hidden = view !== 'accounts';
+    $('#import').hidden = $('#export-api').hidden = $('#export-file').hidden = view !== 'accounts';
     $('#add').hidden = view !== 'proxies';
     $('h1').textContent = item.textContent;
     document.title = 'TeleHub · ' + item.textContent;

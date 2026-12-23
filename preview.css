@@ -156,6 +156,8 @@ select option { background: var(--surface) }
 .affected li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 14px }
 .affected li + li { border-top: 1px solid var(--line) }
 .affected code { color: var(--muted); font-size: 12px }
+.export-fields { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px }
+.export-fields span { padding: 4px 8px; border-radius: 6px; font-size: 12px; color: var(--secondary); background: var(--line) }
 .export-preview { padding: 12px; overflow-wrap: anywhere; user-select: all }
 table { border-spacing: 0; width: 100%; table-layout: fixed; font-variant-numeric: tabular-nums; color: var(--secondary); white-space: nowrap }
 th, td { text-align: left; border-bottom: 1px solid var(--line); padding: 0 6px }
@@ -435,6 +437,7 @@ pre { font-size: 12px; padding: 18px; background: var(--canvas); color: var(--in
   .selection, .batch-actions { width: 100%; justify-content: space-between; gap: 4px }
   .batch-actions { display: grid; grid-template-columns: repeat(2, 1fr) }
   .batch-actions button { background: var(--line) }
+  #delete-accounts { grid-column: 1 / -1 }
   #bulk button { min-height: 36px }
   #accounts footer, #history footer { justify-content: center; padding: 14px 8px }
   .pages { gap: 4px }
@@ -447,6 +450,7 @@ pre { font-size: 12px; padding: 18px; background: var(--canvas); color: var(--in
 @media (max-width: 400px) {
   .actions button { padding: 0 8px }
   .actions svg { display: none }
+  .actions:has(#export-file:not([hidden])) { display: grid; grid-template-columns: repeat(2, 1fr) }
   h1 { font-size: 20px }
   .guid { gap: 0 }
   .guid code { font-size: 11px }
