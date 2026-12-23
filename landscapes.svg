@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 40">
+  <defs>
+    <linearGradient id="day" x2=".2" y2="1"><stop stop-color="#4674d8"/><stop offset=".62" stop-color="#b2e9ff"/><stop offset="1" stop-color="#fbe1bc"/></linearGradient>
+    <linearGradient id="dusk" x2=".3" y2="1"><stop stop-color="#5448c2"/><stop offset=".61" stop-color="#ffb6cb"/><stop offset="1" stop-color="#ffac73"/></linearGradient>
+    <linearGradient id="dawn" x2="0" y2="1"><stop stop-color="#ed7a47"/><stop offset=".6" stop-color="#ffe697"/><stop offset="1" stop-color="#ff8b38"/></linearGradient>
+    <linearGradient id="lake" x2="0" y2="1"><stop stop-color="#3a9ea2"/><stop offset=".5" stop-color="#ecffdc"/><stop offset=".51" stop-color="#88e2d7"/><stop offset="1" stop-color="#11748a"/></linearGradient>
+    <linearGradient id="night" x2=".3" y2="1"><stop stop-color="#161949"/><stop offset=".6" stop-color="#3767ba"/><stop offset=".8" stop-color="#67e0f3"/><stop offset="1" stop-color="#456ac1"/></linearGradient>
+    <path id="pine" d="M0 0l-1 4h.45L-2 7h.7L-3 11h6L1.3 7H2L.55 4H1Z"/>
+    <path id="birds" d="M0 0q2 0 3 1 1-2 3-2L3 2Zm6 2q2-.5 3 .3Q10 .5 12 .5L9 3.1Z"/>
+    <clipPath id="frame"><rect width="40" height="40"/></clipPath>
+  </defs>
+  <g clip-path="url(#frame)">
+    <path fill="url(#day)" d="M0 0h40v40H0z"/>
+    <path fill="#fff" d="m0 14 11-1 3 1 6 1H0zm24-4 6-2 9 1-3 1z"/>
+    <path fill="#6489ca" d="m-1 23 10-8 5 4L24 7l8 10 9-4v28H0Z"/>
+    <path fill="#f5fcff" d="M7 17l2-2 5 4L24 7l8 10-6-4-2-3-3 9-1-3-4 5Z"/>
+    <path fill="#3f65a4" d="M24 8 22 23 0 36v-9l11-4 4-3 4-2Z"/>
+    <path fill="#264d8e" d="m0 24 11 5 11-6 9-2 9-6v25H0Z"/>
+    <g fill="#133062"><path d="M0 29 15 34 40 26v15H0Z"/><use href="#pine" x="34" y="19"/><use href="#pine" x="29" y="22"/><use href="#pine" x="5" y="21"/></g>
+  </g>
+  <g transform="translate(40)" clip-path="url(#frame)">
+    <path fill="url(#dusk)" d="M0 0h40v40H0z"/>
+    <circle cx="25" cy="17" r="6" fill="#ffebc9"/>
+    <path fill="#9767b0" d="M0 13 11 16 23 24 40 15v26H0Z"/>
+    <path fill="#644198" d="m0 20 12 6 14-4 6-4 8-1v24H0Z"/>
+    <path fill="#fcbcd8" d="m10 26 24-2-15 3 8 2-14 6 6-6Z"/>
+    <path fill="#352967" d="m0 23 16 6-2 3 10-1 16-6v16H0Z"/>
+    <use href="#birds" x="7" y="10" fill="#4e3078"/>
+  </g>
+  <g transform="translate(80)" clip-path="url(#frame)">
+    <path fill="url(#lake)" d="M0 0h40v40H0z"/>
+    <path fill="#78b8ac" d="m0 18 8-6 7 3 5-4 10 9 10-8v9H0Z"/>
+    <path fill="#307f79" d="m0 12 8 5 12 4H0ZM40 9 26 19 16 22h24Z"/>
+    <path fill="#cbffef" d="M4 23h24l-17 1zm15 4 20-1-15 2zm-9 4 12-1-3 1Z"/>
+    <g fill="#064e4a"><path d="m0 19 11 8 6 6 23-4v12H0Z"/><use href="#pine" x="5" y="12"/><use href="#pine" x="9" y="17"/><use href="#pine" x="34" y="21"/><use href="#pine" x="30" y="22"/></g>
+  </g>
+  <g transform="translate(120)" clip-path="url(#frame)">
+    <path fill="url(#dawn)" d="M0 0h40v40H0z"/>
+    <circle cx="15" cy="17" r="7" fill="#fffad9"/>
+    <path fill="#ee9357" d="m0 18 10 4 12-4 4 2 8-6 6 4v23H0Z"/>
+    <path fill="#cb5744" d="m0 16 14 7 12 2 14-3v19H0Z"/>
+    <path fill="#7d3943" d="m0 23 12 5 9-2 19-8v23H0Z"/>
+    <path fill="#38283b" d="m0 24 15 6 14 3 11-6v14H0Z"/>
+    <use href="#birds" x="21" y="10" fill="#7d3943"/>
+  </g>
+  <g transform="translate(160)" clip-path="url(#frame)">
+    <path fill="url(#night)" d="M0 0h40v40H0z"/>
+    <path fill="#ffecc8" d="M24 6a6 6 0 1 0 8 8 7 7 0 0 1-8-8Z"/>
+    <path stroke="#fff" stroke-linecap="round" d="M6 17h.1M13 9h.1m4 12h.1M12 15h.1M32 19h.1M19 4h.1"/>
+    <path fill="#28397a" d="M0 28 12 18l10 8 7-4 11 6v12H0Z"/>
+    <path fill="#131a40" d="M0 21 22 33 40 24v16H0Z"/>
+    <g fill="#0d1638"><use href="#pine" x="8" y="17"/><use href="#pine" x="12" y="20"/><use href="#pine" x="33" y="19"/></g>
+  </g>
+  <g transform="translate(200)" clip-path="url(#frame)">
+    <path fill="url(#day)" d="M0 0h40v40H0z"/>
+    <path fill="#fff" d="M0 16q5-5 7-3 4-9 9 0 3 0 3 3Zm24-4q4-5 7-2 3-4 9 2Z"/>
+    <path fill="#0584b9" d="M0 19h40v21H0z"/>
+    <path fill="#1ac8cd" d="m0 23 40-2v20H0Z"/>
+    <path fill="#fff7d3" d="m0 30 28-4-12 4 24 4v7H0Z"/>
+    <path fill="#176171" d="m0 18 14 7 8 1-22 3Z"/>
+    <path fill="#fff" d="M28 15v9h-6Zm1 2v7h4Zm-7 8h12l-3 1h-6Z"/>
+  </g>
+  <g transform="translate(240)" clip-path="url(#frame)">
+    <path fill="url(#dusk)" d="M0 0h40v40H0z"/>
+    <path fill="#fff2ef" d="M0 13h20l-8 1H0ZM33 9h7v1H24Z"/>
+    <path fill="#9364a5" d="M0 26 18 11h4l18 15v15H0Z"/>
+    <path fill="#ffe6f0" d="m10 18 8-7h4l8 7-8-3-1 2-4-2Z"/>
+    <path fill="#533d76" d="M0 19 16 27l24-9v23H0Z"/>
+    <g fill="#ec8fad"><circle cx="6" cy="26" r="8"/><circle cx="13" cy="30" r="6"/><circle cx="36" cy="30" r="8"/></g>
+    <path fill="#b34572" d="M0 25 23 35l17-9v15H0Z"/>
+  </g>
+  <g transform="translate(280)" clip-path="url(#frame)">
+    <path fill="url(#lake)" d="M0 0h40v40H0z"/>
+    <circle cx="26" cy="13" r="5" fill="#fffaca"/>
+    <path fill="#82b185" d="M0 17 13 11l15 10 12-3v23H0Z"/>
+    <path fill="#9bca55" d="M0 18Q20 26 40 13v28H0Z"/>
+    <path fill="#429253" d="M0 19Q24 21 40 35v6H0Z"/>
+    <path fill="#235644" d="M0 39Q9 26 40 23v18H0Z"/>
+    <g fill="#103e33"><use href="#pine" x="30" y="15"/><use href="#pine" x="34" y="11"/></g>
+  </g>
+</svg>

@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'">
+  <title>TeleHub · 账号管理</title>
+  <link rel="stylesheet" href="preview.css">
+  <script src="preview.js" defer></script>
+</head>
+<body>
+  <svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="icon-users" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="4" fill="currentColor" stroke="none"/><g stroke="var(--canvas)" stroke-width="1.6"><circle cx="8" cy="10" r="1.6" fill="var(--canvas)"/><path d="M5.3 15q2.7-3 5.4 0M14 9h4m-4 3h4m-4 3h2"/></g></symbol>
+    <symbol id="icon-plane" viewBox="0 0 40 40"><g stroke="none"><path fill="#f7b19c" d="M2 17 36 3Q40 1 38 7L31 36Q30 39 27 37L16 27 34 8 11 23 2 20Q-1 19 2 17Z"/><path fill="#dd704c" d="M11 23 34 8 16 27 15 35Z"/><path fill="#b74f33" d="m16 27-1 8 6-4Z"/></g></symbol>
+    <symbol id="icon-code" viewBox="0 0 24 24"><path d="m7 6-6 6 6 6M17 6l6 6-6 6M14 3l-4 18"/></symbol>
+    <symbol id="icon-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="icon-left" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></symbol>
+    <symbol id="icon-right" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+    <symbol id="icon-eye" viewBox="0 0 24 24"><path d="M2 12Q6 4.5 12 4.5T22 12Q18 19.5 12 19.5T2 12Z"/><circle cx="12" cy="12" r="3.1"/></symbol>
+    <symbol id="icon-rows" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/></symbol>
+    <symbol id="icon-list" viewBox="0 0 24 24"><path d="M4 6h.1M4 12h.1M4 18h.1" stroke-width="3"/><path d="M9 6h11M9 12h11M9 18h11"/></symbol>
+    <symbol id="icon-more" viewBox="0 0 24 24"><path d="M5 12h.1m6.9 0h.1m6.9 0h.1" stroke-width="3.4"/></symbol>
+    <symbol id="icon-download" viewBox="0 0 24 24"><path d="M3 15v4q0 2 2 2h14q2 0 2-2v-4M12 3v12m-5-5 5 5 5-5"/></symbol>
+    <symbol id="icon-reset" viewBox="0 0 24 24"><path d="M3 4v6h6M3 10a9 9 0 1 1 1 7"/></symbol>
+    <symbol id="icon-trash" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M5 6l1 13q0 2 2 2h8q2 0 2-2l1-13m-9 4v7m4-7v7"/></symbol>
+    <symbol id="icon-upload" viewBox="0 0 24 24"><path d="M3 15v4q0 2 2 2h14q2 0 2-2v-4M12 15V3M7 8l5-5 5 5"/></symbol>
+    <symbol id="icon-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/></symbol>
+    <symbol id="icon-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2.5"/><path d="M15.5 5V4a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v9.5a2 2 0 0 0 2 2H5"/></symbol>
+    <symbol id="icon-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="icon-folder" viewBox="0 0 24 24"><path d="M2 7V5a2 2 0 0 1 2-2h5l3 3h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2z"/></symbol>
+    <symbol id="icon-server" viewBox="0 0 24 24"><g fill="currentColor" stroke="none"><rect x="2" y="3" width="20" height="8" rx="3"/><rect x="2" y="13" width="20" height="8" rx="3"/></g><path d="M6 7h.1M6 17h.1M11 7h7M11 17h7" stroke="var(--canvas)"/></symbol>
+    <symbol id="icon-history" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="currentColor" stroke="none"/><path d="M12 6.7V12l3.4 3.5" stroke="var(--canvas)"/></symbol>
+    <symbol id="icon-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5"/></symbol>
+    <symbol id="icon-moon" viewBox="0 0 24 24"><path d="M21 13a9 9 0 0 1-10-10 9 9 0 1 0 10 10Z"/></symbol>
+    <symbol id="icon-system" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M12 18v3m-4 0h8"/></symbol>
+    <symbol id="icon-settings" viewBox="0 0 24 24"><path d="M10 2h4l.7 2.5 2.4 1.4 2.4-.6 2 3.5-1.8 1.9v2.6l1.8 1.9-2 3.5-2.4-.6-2.4 1.4L14 22h-4l-.7-2.5-2.4-1.4-2.4.6-2-3.5 1.8-1.9v-2.6L2.5 8.8l2-3.5 2.4.6 2.4-1.4Z"/><circle cx="12" cy="12" r="3.4"/></symbol>
+    <symbol id="icon-menu" viewBox="0 0 24 24"><path d="M3 5h18M3 12h18M3 19h18"/></symbol>
+    <symbol id="icon-plus" viewBox="0 0 24 24"><path d="M4 12h16M12 4v16"/></symbol>
+  </svg>
+  <div id="shade" hidden></div>
+  <aside id="sidebar" aria-label="管理菜单">
+    <div class="brand"><svg aria-hidden="true"><use href="#icon-plane"/></svg><span>TeleHub</span></div>
+    <span class="section-label">我的工作台</span>
+    <nav aria-label="主导航">
+      <button aria-current="page" data-view="accounts"><svg><use href="#icon-users"/></svg>账号管理</button>
+      <button data-view="proxies"><svg><use href="#icon-server"/></svg>代理管理</button>
+      <button data-view="history"><svg><use href="#icon-history"/></svg>拉取记录</button>
+    </nav>
+    <div class="bottom">
+      <button data-view="settings"><svg><use href="#icon-settings"/></svg>设置</button>
+    </div>
+  </aside>
+  <button id="collapse" aria-controls="sidebar" aria-label="收起导航" aria-expanded="true"><svg><use href="#icon-left"/></svg></button>
+  <main>
+    <div class="topbar">
+      <button id="drawer" aria-label="打开菜单" aria-controls="sidebar" aria-expanded="false"><svg><use href="#icon-menu"/></svg></button>
+      <div class="workspace"><svg aria-hidden="true"><use href="#icon-plane"/></svg>Telegram 工作台</div>
+      <div class="strip" title="按需拉取，仅查询通知状态"><strong>演示环境</strong><span>按需拉取</span></div>
+      <button id="quick-search" title="搜索账号" aria-label="搜索账号"><svg><use href="#icon-search"/></svg><kbd>⌘K</kbd></button>
+      <div class="theme-picker">
+        <button id="switch-theme" aria-expanded="false" aria-controls="theme-options" aria-label="切换主题" title="切换主题"><svg><use href="#icon-sun"/></svg><svg><use href="#icon-moon"/></svg></button>
+        <div class="themes" id="theme-options" hidden role="group" aria-label="主题切换">
+          <button data-theme="light" title="浅色主题"><svg><use href="#icon-sun"/></svg>浅色</button>
+          <button data-theme="dark" title="深色主题"><svg><use href="#icon-moon"/></svg>深色</button>
+          <button data-theme="auto" title="跟随系统"><svg><use href="#icon-system"/></svg>自动</button>
+        </div>
+      </div>
+      <button id="recent" aria-label="查看拉取记录" title="查看拉取记录"><svg><use href="#icon-history"/></svg></button>
+      <button id="profile" aria-label="打开设置" title="打开设置"></button>
+    </div>
+    <header class="heading">
+      <div class="headline">
+        <h1>账号管理</h1>
+      </div>
+      <div class="actions">
+        <button id="api" class="box"><svg><use href="#icon-code"/></svg>API 预览</button>
+        <button id="export-api" class="box"><svg><use href="#icon-download"/></svg>导出 API</button>
+        <button id="import" class="primary"><svg><use href="#icon-upload"/></svg>批量导入</button>
+        <button id="add" class="primary" hidden><svg><use href="#icon-plus"/></svg>添加代理</button>
+      </div>
+      <div class="breadcrumb"><button id="home">工作台</button><span id="current">账号管理</span></div>
+    </header>
+    <div id="accounts">
+      <section class="panel filter-panel" aria-label="筛选账号">
+        <div class="stats" aria-label="按状态筛选"><span>拉取状态</span></div>
+        <div class="filters">
+          <label class="box picker"><small>账号分组</small><span>全部</span><svg><use href="#icon-down"/></svg><select id="group" aria-label="分组筛选"><option value="">全部</option></select></label>
+          <label class="box search"><svg><use href="#icon-search"/></svg><input id="query" type="search" aria-label="搜索账号、手机号或 GUID" placeholder="搜索账号、手机号或 GUID"></label>
+          <button id="clear" class="clear"><svg><use href="#icon-reset"/></svg>清除筛选</button>
+        </div>
+      </section>
+      <section class="panel" id="account-table" aria-label="账号列表">
+        <div id="bulk" hidden>
+          <div class="selection">
+            <strong id="quantity" aria-live="polite"></strong>
+            <button id="select-matches"></button>
+            <button id="cancel">取消选择</button>
+          </div>
+          <div class="batch-actions">
+            <button id="bulk-export"><svg><use href="#icon-download"/></svg>导出 API</button>
+            <button id="reset-guid"><svg><use href="#icon-reset"/></svg>重置 GUID</button>
+            <button id="move"><svg><use href="#icon-folder"/></svg>移动分组</button>
+            <button id="delete-accounts"><svg><use href="#icon-trash"/></svg>删除账号</button>
+          </div>
+        </div>
+        <table>
+          <thead><tr>
+            <th><input type="checkbox" id="all" aria-label="选择本页账号"></th>
+            <th>Telegram 账号</th><th>账号 GUID</th><th>分组</th><th>上次拉取结果</th>
+            <th>上次拉取时间</th><th>操作</th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+        <div id="empty" hidden><svg><use href="#icon-search"/></svg><span id="empty-label">没有匹配的账号</span><button class="link" id="reset">清除筛选</button></div>
+        <footer>
+          <div><span id="total" aria-live="polite"></span>
+            <label class="box picker"><span>8 条 / 页</span><svg><use href="#icon-down"/></svg>
+              <select id="size" aria-label="每页条数"><option value="8">8 条 / 页</option><option value="16">16 条 / 页</option><option value="32">32 条 / 页</option></select>
+            </label>
+          </div>
+          <div id="pages" class="pages" role="navigation" aria-label="账号分页"></div>
+        </footer>
+      </section>
+    </div>
+    <section class="panel" id="proxies" hidden>
+      <div class="toolbar"><h2>代理列表</h2><span id="proxy-count" class="muted"></span>
+        <div class="proxy-summary"><span id="enabled-count"></span><span id="disabled-count"></span></div>
+      </div>
+      <div class="entry labels"><span>代理名称</span><span>协议</span><span>状态</span><span>操作</span></div>
+      <div id="nodes"></div>
+    </section>
+    <section id="history" hidden>
+      <div class="panel filter-panel">
+        <div class="stats" aria-label="时间范围"><span>时间范围</span>
+          <button data-minutes="0" aria-pressed="true">全部</button>
+          <button data-minutes="15" aria-pressed="false">15m</button>
+          <button data-minutes="60" aria-pressed="false">1h</button>
+          <button data-minutes="1440" aria-pressed="false">24h</button>
+          <button data-minutes="10080" aria-pressed="false">7d</button>
+        </div>
+        <div class="filters">
+          <label class="box picker"><small>拉取结果</small><span>全部</span><svg><use href="#icon-down"/></svg>
+            <select id="result" aria-label="筛选拉取结果"><option value="">全部</option><option value="success">拉取成功</option><option value="error">拉取失败</option></select>
+          </label>
+          <label class="box search"><svg><use href="#icon-search"/></svg><input type="search" id="find-record" placeholder="搜索账号或 GUID" aria-label="搜索拉取记录"></label>
+          <button id="clear-history-filters" class="clear"><svg><use href="#icon-reset"/></svg>清除筛选</button>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="entry labels"><span>Telegram 账号</span><span>账号 GUID</span><span>拉取结果</span><span>拉取时间</span></div>
+        <div id="records" role="group" aria-label="拉取记录列表" tabindex="-1"></div>
+        <footer>
+          <div><span id="record-count" aria-live="polite"></span>
+            <label class="box picker"><span>8 条 / 页</span><svg><use href="#icon-down"/></svg>
+              <select id="record-size" aria-label="每页记录数"><option value="8">8 条 / 页</option><option value="16">16 条 / 页</option><option value="32">32 条 / 页</option></select>
+            </label>
+          </div>
+          <div id="record-pages" class="pages" role="navigation" aria-label="拉取记录分页"></div>
+        </footer>
+      </div>
+    </section>
+    <section class="panel" id="settings" hidden>
+      <div class="toolbar"><h2>使用偏好</h2><button class="link" id="defaults"><svg><use href="#icon-reset"/></svg>恢复默认</button></div>
+      <label>
+        <svg aria-hidden="true"><use href="#icon-rows"/></svg>
+        <span>账号列表密度<small>调整账号列表的行高</small></span>
+        <select aria-label="账号列表密度" id="density" class="box"><option value="normal">标准</option><option value="compact">紧凑</option></select></label>
+      <label>
+        <svg aria-hidden="true"><use href="#icon-list"/></svg>
+        <span>每页账号数量<small>设置账号列表每页显示的条数</small></span>
+        <select aria-label="每页账号数量" id="page-size" class="box"><option value="8">8 条</option><option value="16">16 条</option><option value="32">32 条</option></select></label>
+      <label>
+        <svg aria-hidden="true"><use href="#icon-folder"/></svg>
+        <span>默认导入分组<small>未筛选分组时，导入账号默认归入此组</small></span>
+        <select aria-label="默认导入分组" id="default-group" class="box"></select></label>
+      <footer><span id="saved" role="status">主题和偏好保存在此浏览器中，演示数据刷新后重置。</span></footer>
+    </section>
+  </main>
+  <div id="account-menu" role="menu" aria-label="账号操作" hidden></div>
+  <dialog aria-labelledby="title">
+    <div class="dialog-head"><h2 id="title"></h2><button id="close" aria-label="关闭"><svg><use href="#icon-close"/></svg></button></div>
+    <div id="body"></div>
+    <div id="toast" role="status"></div>
+  </dialog>
+  <div id="notice" role="status"></div>
+</body>
+</html>
