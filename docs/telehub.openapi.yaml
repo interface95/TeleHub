@@ -1,0 +1,759 @@
+openapi: 3.0.3
+info:
+  title: TeleHub 管理与通知状态 API
+  version: 0.3.0
+  description: |
+    单管理员首版设计草案。使用同源登录页，浏览器写操作同时提供 Cookie 和防伪头。
+    管理员初始密码在服务器本地设置，管理 API 不向外部调用者开放。
+servers:
+  - url: /
+security:
+  - AdminCookie: []
+tags:
+  - name: 系统
+  - name: 账号
+  - name: 通知
+  - name: 代理
+paths:
+  /api/health:
+    get:
+      operationId: health
+      tags: [系统]
+      summary: 服务存活检查
+      security: []
+      responses:
+        '200':
+          description: 服务已启动
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: {type: string, enum: [ok]}
+  /api/session:
+    get:
+      operationId: currentAdmin
+      tags: [系统]
+      summary: 读取管理员身份和防伪令牌
+      responses:
+        '200':
+          description: 登录后读取，禁止缓存
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [name, csrfToken]
+                properties:
+                  name: {type: string}
+                  csrfToken: {type: string}
+        default: {$ref: '#/components/responses/Error'}
+  /api/auth/change-password:
+    post:
+      operationId: changePassword
+      tags: [系统]
+      summary: 修改 TeleHub 管理员登录密码
+      description: |
+        校验当前密码，拒绝与当前密码相同或不符合策略的新密码。
+        客户端和服务端先做 NFC 规范化，再按 Unicode 码点校验长度，不裁剪首尾空格。
+        两次新密码的比对由页面完成。成功后所有后台会话失效，需重新登录。
+        仅操作管理员凭据，不修改托管账号或其 GUID。
+      security:
+        - AdminCookie: []
+          Csrf: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [currentPassword, newPassword]
+              properties:
+                currentPassword:
+                  type: string
+                  format: password
+                  writeOnly: true
+                  minLength: 1
+                  maxLength: 128
+                  description: 当前有效的后台登录密码
+                newPassword:
+                  type: string
+                  format: password
+                  writeOnly: true
+                  minLength: 15
+                  maxLength: 128
+                  description: 新登录密码，拒绝全空白、常用弱密码和当前密码
+      responses:
+        '204':
+          description: 修改成功，旧会话全部失效，清除当前 Cookie 后重新登录
+          headers:
+            Cache-Control:
+              schema: {type: string, enum: [no-store]}
+            Set-Cookie:
+              description: 将当前管理员登录 Cookie 设为过期
+              schema: {type: string}
+        '400':
+          description: 当前密码错误、新旧密码相同或新密码不符合策略，不回显输入
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '429': {$ref: '#/components/responses/Error'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/settings/limits:
+    get:
+      operationId: getLimitSettings
+      tags: [系统]
+      summary: 查看状态查询与文件下载的限制
+      responses:
+        '200': {$ref: '#/components/responses/LimitSettings'}
+        default: {$ref: '#/components/responses/Error'}
+    put:
+      operationId: updateLimitSettings
+      tags: [系统]
+      summary: 管理员保存限制策略
+      description: 同一事务保存两套策略，版本递增。下一次请求使用新配置，不清空已有用量。
+      security:
+        - AdminCookie: []
+          Csrf: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/LimitSettings'}
+            example:
+              version: 1
+              statusQuery: {enabled: true, minIntervalSeconds: 10, perMinute: 6, dailyLimit: 100, cacheSeconds: 30}
+              fileDownload: {enabled: true, minIntervalSeconds: 5, perMinute: 5, dailyLimit: 30, cacheSeconds: 60}
+      responses:
+        '200': {$ref: '#/components/responses/LimitSettings'}
+        '400': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/settings/usage:
+    get:
+      operationId: getUsage
+      tags: [系统]
+      summary: 管理员查看单个账号查询用量或管理员下载用量
+      description: 只读，不消耗业务额度。查询状态用量时必须传 accountId，下载用量时禁止传入。
+      parameters:
+        - name: operation
+          in: query
+          required: true
+          schema: {type: string, enum: [statusQuery, fileDownload]}
+        - name: accountId
+          in: query
+          schema: {$ref: '#/components/schemas/Id'}
+      responses:
+        '200':
+          description: UTC 自然日和最近 60 秒的用量。关闭时 nextAllowedAt 为 null，立即可用时为当前时间。
+          headers:
+            Cache-Control:
+              schema: {type: string, enum: [no-store]}
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [enabled, todayUsed, todayRemaining, minuteUsed, minuteRemaining, nextAllowedAt, dailyResetAt]
+                properties:
+                  enabled: {type: boolean}
+                  todayUsed: {type: integer, minimum: 0}
+                  todayRemaining: {type: integer, minimum: 0}
+                  minuteUsed: {type: integer, minimum: 0}
+                  minuteRemaining: {type: integer, minimum: 0}
+                  nextAllowedAt: {$ref: '#/components/schemas/OptionalTimestamp'}
+                  dailyResetAt: {type: string, format: date-time}
+        '400': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/groups:
+    get:
+      operationId: listGroups
+      tags: [账号]
+      summary: 读取分组，按配置顺序排列
+      responses:
+        '200':
+          description: 可用分组
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/Group'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/accounts:
+    get:
+      operationId: listAccounts
+      tags: [账号]
+      summary: 按内部 ID 倒序查询有效账号
+      parameters:
+        - {$ref: '#/components/parameters/Page'}
+        - {$ref: '#/components/parameters/PageSize'}
+        - {$ref: '#/components/parameters/Search'}
+        - in: query
+          name: groupId
+          schema: {$ref: '#/components/schemas/Id'}
+        - in: query
+          name: status
+          schema: {$ref: '#/components/schemas/Status'}
+      responses:
+        '200':
+          description: total 按筛选结果统计，counts 按全部未删除账号统计
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: '#/components/schemas/PageInfo'}
+                  - type: object
+                    required: [items, counts]
+                    properties:
+                      items:
+                        type: array
+                        items: {$ref: '#/components/schemas/Account'}
+                      counts:
+                        type: object
+                        required: [total, idle, success, error]
+                        properties:
+                          total: {type: integer, minimum: 0}
+                          idle: {type: integer, minimum: 0}
+                          success: {type: integer, minimum: 0}
+                          error: {type: integer, minimum: 0}
+        default: {$ref: '#/components/responses/Error'}
+  /api/accounts/{id}:
+    get:
+      operationId: getAccount
+      tags: [账号]
+      summary: 查询有效账号详情
+      parameters:
+        - {$ref: '#/components/parameters/Id'}
+      responses:
+        '200':
+          description: 当前账号信息
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Account'}
+        '404': {$ref: '#/components/responses/Error'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/accounts/import:
+    post:
+      operationId: importAccounts
+      tags: [账号]
+      summary: 原子导入授权账号清单
+      security:
+        - AdminCookie: []
+          Csrf: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [groupId, items]
+              properties:
+                groupId: {$ref: '#/components/schemas/Id'}
+                items:
+                  type: array
+                  minItems: 1
+                  maxItems: 500
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [sourceRef, name]
+                    properties:
+                      sourceRef: {type: string, pattern: '^[A-Za-z0-9_-]{1,48}$', description: 预先授权的非敏感业务编号}
+                      name: {type: string, minLength: 1, maxLength: 64}
+                      maskedPhone:
+                        type: string
+                        pattern: '^\+?[0-9 ]{1,8}\*{2,8}[0-9 ]{1,6}$'
+                        description: 可省略，只接收已脱敏号码
+            example:
+              groupId: 1
+              items:
+                - {sourceRef: demo_01, name: 演示账号一}
+                - {sourceRef: demo_02, name: 演示账号二}
+      responses:
+        '201':
+          description: 按输入顺序返回新账号和编号
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/Account'}
+        '400': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/accounts/selection:
+    post:
+      operationId: selectMatchingAccounts
+      tags: [账号]
+      summary: 获取全部筛选结果对应的固定目标集
+      description: 与账号列表使用相同筛选条件并按内部 ID 倒序。空条件代表全部有效账号。超过 2000 条返回 422，不截断。
+      security:
+        - AdminCookie: []
+          Csrf: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                q: {type: string, maxLength: 100}
+                groupId: {$ref: '#/components/schemas/Id'}
+                status: {$ref: '#/components/schemas/Status'}
+      responses:
+        '200':
+          description: 无结果返回空数组。确认时展示名称和缩写，写入时只传 id 与 version
+          content:
+            application/json:
+              schema:
+                type: array
+                maxItems: 2000
+                items:
+                  type: object
+                  required: [id, version, name, guid]
+                  properties:
+                    id: {$ref: '#/components/schemas/Id'}
+                    version: {$ref: '#/components/schemas/Version'}
+                    name: {type: string}
+                    guid: {$ref: '#/components/schemas/Guid'}
+        '422': {$ref: '#/components/responses/Error'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/accounts/batch:
+    post:
+      operationId: changeAccounts
+      tags: [账号]
+      summary: 移动分组、轮换编号或软删除
+      description: 一行与多行共用。移动时 groupId 必填，其他操作禁止携带。冲突时整体回滚。
+      security:
+        - AdminCookie: []
+          Csrf: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  additionalProperties: false
+                  required: [action, targets, groupId]
+                  properties:
+                    action: {type: string, enum: [move]}
+                    targets: {$ref: '#/components/schemas/Targets'}
+                    groupId: {$ref: '#/components/schemas/Id'}
+                - type: object
+                  additionalProperties: false
+                  required: [action, targets]
+                  properties:
+                    action: {type: string, enum: [rotateGuid, delete]}
+                    targets: {$ref: '#/components/schemas/Targets'}
+            example:
+              action: rotateGuid
+              targets: [{id: 12, version: 3}, {id: 18, version: 1}]
+      responses:
+        '200':
+          description: 成功后刷新账号列表，删除时 items 为空数组
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [affected, items]
+                properties:
+                  affected: {type: integer, minimum: 1}
+                  items:
+                    type: array
+                    items: {$ref: '#/components/schemas/Account'}
+        '409': {$ref: '#/components/responses/Error'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/accounts/export:
+    post:
+      operationId: exportAccounts
+      tags: [账号]
+      summary: 下载账号文件或通知状态地址
+      description: |
+        两类文件共用管理员下载额度，每次获准生成一个文件计一次，缓存命中也计次。
+        targets 来自单行、已勾选、当前页或全部筛选。按传入顺序输出。
+        账号文件只使用 AccountExportRow 的五个字段，无拉取记录明细。
+        状态地址文件只含示例或已配置的状态地址，CSV 额外提供名称与 GUID。
+        正式地址对应 notification-status 的 POST 操作。必须独立授权并提供 Idempotency-Key。
+      security:
+        - AdminCookie: []
+          Csrf: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  additionalProperties: false
+                  required: [kind, format, targets]
+                  properties:
+                    kind: {type: string, enum: [accounts]}
+                    format: {type: string, enum: [csv, json]}
+                    targets: {$ref: '#/components/schemas/Targets'}
+                - type: object
+                  additionalProperties: false
+                  required: [kind, format, targets]
+                  properties:
+                    kind: {type: string, enum: [status]}
+                    format: {type: string, enum: [txt, csv]}
+                    targets: {$ref: '#/components/schemas/Targets'}
+            example:
+              kind: accounts
+              format: csv
+              targets: [{id: 12, version: 3}]
+      responses:
+        '200':
+          description: 文件下载
+          headers:
+            Content-Disposition:
+              schema: {type: string}
+              example: 'attachment; filename="TeleHub-accounts-1.csv"'
+            Cache-Control:
+              schema: {type: string, enum: [no-store]}
+          content:
+            text/csv:
+              schema: {type: string, format: binary}
+            text/plain:
+              schema: {type: string}
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/AccountExportRow'}
+        '409': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/Error'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/accounts/{guid}/notification-status:
+    post:
+      operationId: checkNotificationStatus
+      tags: [通知]
+      summary: 显式查询单个授权账号的脱敏通知状态
+      description: |
+        每个账号独立计次。缓存仅保存脱敏时间摘要，缓存命中计次，合法幂等重放不重复计次。
+        只返回状态和最近通知时间。外部访问默认关闭，启用后须有单独授权和目标账号权限。
+        校验当前 GUID 和来源授权后，再按调用主体和 Idempotency-Key 去重。
+        请求 ID 已被其他有效或历史 GUID 使用时返回 409，已撤销的请求路径始终返回 404。
+      security:
+        - AdminCookie: []
+          Csrf: []
+        - StatusBearer: []
+      parameters:
+        - name: guid
+          in: path
+          required: true
+          schema: {$ref: '#/components/schemas/Guid'}
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: 一次用户操作一个随机 UUID，重试复用。不得用账号 GUID 代替。
+          schema: {type: string, format: uuid}
+      responses:
+        '200':
+          description: 查询成功。没有通知时最近通知时间为 null
+          headers:
+            Cache-Control:
+              schema: {type: string, enum: [no-store]}
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [guid, status, lastNotificationAt]
+                properties:
+                  guid: {$ref: '#/components/schemas/Guid'}
+                  status: {type: string, enum: [success]}
+                  lastNotificationAt: {$ref: '#/components/schemas/OptionalTimestamp'}
+              example:
+                guid: 1d99bc60-9575-4bf1-8304-9c99ba2482c6
+                status: success
+                lastNotificationAt: null
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/Error'}
+        '504': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/pull-records:
+    get:
+      operationId: listPullRecords
+      tags: [通知]
+      summary: 查询按时间和 ID 倒序的拉取记录
+      parameters:
+        - {$ref: '#/components/parameters/Page'}
+        - {$ref: '#/components/parameters/PageSize'}
+        - {$ref: '#/components/parameters/Search'}
+        - in: query
+          name: minutes
+          description: 0 表示全部，其他值是距今的分钟数
+          schema: {type: integer, enum: [0, 15, 60, 1440, 10080], default: 0}
+        - in: query
+          name: result
+          schema: {type: string, enum: [success, error]}
+      responses:
+        '200':
+          description: 历史编号即使失效也保留
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: '#/components/schemas/PageInfo'}
+                  - type: object
+                    required: [items]
+                    properties:
+                      items:
+                        type: array
+                        items: {$ref: '#/components/schemas/PullRecord'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/proxies:
+    get:
+      operationId: listProxies
+      tags: [代理]
+      summary: 查询代理清单，前端按 enabled 统计数量
+      responses:
+        '200':
+          description: 仅包含管理元数据
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/Proxy'}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: createProxy
+      tags: [代理]
+      summary: 新建停用的代理清单条目
+      security:
+        - AdminCookie: []
+          Csrf: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name, protocol]
+              properties:
+                name: {type: string, minLength: 1, maxLength: 20}
+                protocol: {$ref: '#/components/schemas/Protocol'}
+      responses:
+        '201': {$ref: '#/components/responses/ProxySaved'}
+        '409': {$ref: '#/components/responses/Error'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/proxies/{id}:
+    put:
+      operationId: updateProxy
+      tags: [代理]
+      summary: 修改代理清单的名称、类型或启用状态
+      parameters:
+        - {$ref: '#/components/parameters/Id'}
+      security:
+        - AdminCookie: []
+          Csrf: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ProxyUpdate'}
+      responses:
+        '200': {$ref: '#/components/responses/ProxySaved'}
+        '409': {$ref: '#/components/responses/Error'}
+        default: {$ref: '#/components/responses/Error'}
+components:
+  securitySchemes:
+    AdminCookie:
+      type: apiKey
+      in: cookie
+      name: TeleHub.Admin
+    Csrf:
+      type: apiKey
+      in: header
+      name: X-CSRF-TOKEN
+    StatusBearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: 仅限状态读取，必须同时验证授权账号范围，不接受 URL 凭据
+  parameters:
+    Id:
+      in: path
+      name: id
+      required: true
+      schema: {$ref: '#/components/schemas/Id'}
+    Page:
+      in: query
+      name: page
+      schema: {type: integer, minimum: 1, default: 1}
+    PageSize:
+      in: query
+      name: pageSize
+      schema: {type: integer, enum: [8, 16, 32], default: 8}
+    Search:
+      in: query
+      name: q
+      description: 名称、已脱敏号码或 GUID。缩写搜索只用于列表。
+      schema: {type: string, maxLength: 100}
+  responses:
+    LimitSettings:
+      description: 当前生效的完整策略和版本
+      headers:
+        Cache-Control:
+          schema: {type: string, enum: [no-store]}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/LimitSettings'}
+    RateLimited:
+      description: 业务限额已达到，未生成文件、未写拉取记录且不增加用量
+      headers:
+        Retry-After:
+          required: true
+          description: 满足全部限制所需的最短等待秒数，向上取整
+          schema: {type: integer, minimum: 1}
+        Cache-Control:
+          schema: {type: string, enum: [no-store]}
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+          example:
+            status: 429
+            title: 请求间隔过短
+            code: MIN_INTERVAL
+            traceId: demo-trace
+    Error:
+      description: 请求无效、身份校验失败、权限不足、目标失效、冲突、限流或服务不可用
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+    ProxySaved:
+      description: 已保存的代理条目
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Proxy'}
+  schemas:
+    LimitSettings:
+      type: object
+      additionalProperties: false
+      required: [version, statusQuery, fileDownload]
+      properties:
+        version: {$ref: '#/components/schemas/Version'}
+        statusQuery: {$ref: '#/components/schemas/LimitPolicy'}
+        fileDownload: {$ref: '#/components/schemas/LimitPolicy'}
+    LimitPolicy:
+      type: object
+      additionalProperties: false
+      required: [enabled, minIntervalSeconds, perMinute, dailyLimit, cacheSeconds]
+      properties:
+        enabled: {type: boolean, description: 关闭后拒绝新请求}
+        minIntervalSeconds: {type: integer, minimum: 1, maximum: 3600}
+        perMinute: {type: integer, minimum: 1, maximum: 60, description: 滚动 60 秒内获准请求数上限}
+        dailyLimit: {type: integer, minimum: 1, maximum: 10000, description: UTC 自然日上限}
+        cacheSeconds: {type: integer, minimum: 0, maximum: 300, description: 绝对有效期，0 仅关闭缓存}
+    Id: {type: integer, format: int64, minimum: 1, maximum: 9007199254740991}
+    Version: {type: integer, minimum: 1}
+    Guid: {type: string, format: uuid, pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'}
+    OptionalTimestamp: {type: string, format: date-time, nullable: true}
+    Status: {type: string, enum: [idle, success, error]}
+    Protocol: {type: string, enum: [HTTP, SOCKS5]}
+    Group:
+      type: object
+      required: [id, name]
+      properties:
+        id: {$ref: '#/components/schemas/Id'}
+        name: {type: string}
+    PageInfo:
+      type: object
+      required: [total, page, pageSize]
+      properties:
+        total: {type: integer, minimum: 0}
+        page: {type: integer, minimum: 1, description: 实际页码。越界返回末页，空结果返回第一页。}
+        pageSize: {type: integer, enum: [8, 16, 32]}
+    Targets:
+      type: array
+      minItems: 1
+      maxItems: 2000
+      uniqueItems: true
+      description: 额外校验 id 唯一，即便 version 不同也不得重复
+      items:
+        type: object
+        additionalProperties: false
+        required: [id, version]
+        properties:
+          id: {$ref: '#/components/schemas/Id'}
+          version: {$ref: '#/components/schemas/Version'}
+    Account:
+      type: object
+      additionalProperties: false
+      required: [id, version, guid, name, maskedPhone, group, status, lastPulledAt]
+      properties:
+        id: {$ref: '#/components/schemas/Id'}
+        version: {$ref: '#/components/schemas/Version'}
+        guid: {$ref: '#/components/schemas/Guid'}
+        name: {type: string}
+        maskedPhone: {type: string, nullable: true}
+        group: {$ref: '#/components/schemas/Group'}
+        status: {$ref: '#/components/schemas/Status'}
+        lastPulledAt: {$ref: '#/components/schemas/OptionalTimestamp'}
+    AccountExportRow:
+      type: object
+      additionalProperties: false
+      required: [name, guid, group, status, lastPulledAt]
+      properties:
+        name: {type: string}
+        guid: {$ref: '#/components/schemas/Guid'}
+        group: {type: string}
+        status: {type: string, enum: [未拉取, 拉取成功, 拉取失败]}
+        lastPulledAt: {$ref: '#/components/schemas/OptionalTimestamp'}
+    PullRecord:
+      type: object
+      additionalProperties: false
+      required: [id, guid, guidActive, name, maskedPhone, result, checkedAt, cacheHit, errorCode]
+      properties:
+        id: {$ref: '#/components/schemas/Id'}
+        guid: {$ref: '#/components/schemas/Guid'}
+        guidActive: {type: boolean}
+        name: {type: string}
+        maskedPhone: {type: string, nullable: true}
+        result: {type: string, enum: [success, error]}
+        checkedAt: {type: string, format: date-time}
+        cacheHit: {type: boolean, description: 此次查询是否复用了脱敏时间摘要}
+        errorCode: {type: string, nullable: true}
+    ProxyUpdate:
+      type: object
+      additionalProperties: false
+      required: [version, name, protocol, enabled]
+      properties:
+        version: {$ref: '#/components/schemas/Version'}
+        name: {type: string, minLength: 1, maxLength: 20}
+        protocol: {$ref: '#/components/schemas/Protocol'}
+        enabled: {type: boolean}
+    Proxy:
+      allOf:
+        - type: object
+          required: [id]
+          properties:
+            id: {$ref: '#/components/schemas/Id'}
+        - type: object
+          required: [version, name, protocol, enabled]
+          properties:
+            version: {$ref: '#/components/schemas/Version'}
+            name: {type: string}
+            protocol: {$ref: '#/components/schemas/Protocol'}
+            enabled: {type: boolean}
+    Problem:
+      type: object
+      required: [status, title, code, traceId]
+      properties:
+        status: {type: integer, minimum: 400, maximum: 599}
+        title: {type: string}
+        code: {type: string}
+        traceId: {type: string}
+        row: {type: integer, minimum: 1, description: 导入错误行号}
