@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'">
+  <title>Telegram 接码 · TeleHub</title>
+  <style>
+    :root { color-scheme: light dark; --bg: light-dark(#f5f6f8,#141518); --card: light-dark(#ffffff,#1e2025); --sub: light-dark(#f2f4f7,#262930); --ink: light-dark(#15171c,#f1f3f5); --muted: light-dark(#667085,#98a2b3); --line: light-dark(#e4e7ec,#30343d); --accent: #dd704c; --ok: light-dark(#0f7b55,#63d2a8); --ok-bg: light-dark(#008a6014,#46cd981f); }
+    * { box-sizing: border-box; margin: 0 }
+    body { min-height: 100dvh; display: grid; place-items: center; padding: 18px; background: var(--bg); color: var(--ink); font: 14px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif }
+    .card { width: min(440px, 100%); background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 24px 22px; box-shadow: 0 12px 36px #0002 }
+    .top { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 18px }
+    .brand { font-size: 15px; font-weight: 650; display: flex; align-items: center; gap: 8px }
+    .pill { font-size: 12px; padding: 3px 9px; border-radius: 99px; background: var(--ok-bg); color: var(--ok); font-weight: 550 }
+    .state-banner { margin-bottom: 14px; padding: 12px 14px; border-radius: 12px; background: #ed575918; border: 1px solid #ed575942; color: light-dark(#9a2228,#f4a09b); font-size: 13px; line-height: 1.55 }
+    .box { background: var(--sub); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; margin-bottom: 12px }
+    .row { display: flex; justify-content: space-between; align-items: center; gap: 10px }
+    .label { font-size: 12px; color: var(--muted) }
+    .val { font: 600 17px/1.3 "SFMono-Regular", Consolas, monospace; margin-top: 3px; word-break: break-all }
+    .code-area { text-align: center; padding: 20px 16px }
+    .code-num { font: 700 38px/1.15 "SFMono-Regular", Consolas, monospace; letter-spacing: 8px; margin: 8px 0 6px; color: var(--ink) }
+    .meta { font-size: 12.5px; color: var(--muted) }
+    .recent { display: flex; justify-content: center; flex-wrap: wrap; gap: 6px; margin-top: 10px; font-size: 12px; color: var(--muted) }
+    .recent span { padding: 2px 7px; border-radius: 6px; background: var(--card); border: 1px solid var(--line); font-family: "SFMono-Regular", Consolas, monospace }
+    button { border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 9px; height: 34px; padding: 0 12px; font-size: 13px; cursor: pointer; font-weight: 550 }
+    button:hover:not(:disabled) { border-color: var(--accent); color: var(--accent) }
+    button.primary { width: 100%; height: 44px; border: 0; background: var(--accent); color: #fff; font-size: 14.5px; border-radius: 11px; margin-top: 4px }
+    button.primary:hover:not(:disabled) { filter: brightness(1.06); color: #fff }
+    button:disabled { opacity: .55; cursor: not-allowed }
+    .steps { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 12.5px; color: var(--muted); line-height: 1.75 }
+    .toast { margin-top: 10px; min-height: 20px; text-align: center; font-size: 12.5px; color: var(--ok) }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <div class="top">
+      <div class="brand">Telegram 接码 / Code</div>
+      <span class="pill" id="country-pill">UZ</span>
+    </div>
+    <div id="state-banner" class="state-banner" hidden></div>
+
+    <div class="box">
+      <div class="row">
+        <div>
+          <div class="label">Phone / 手机号（纯数字可直接粘贴）</div>
+          <div class="val" id="phone-val">998701188099</div>
+        </div>
+        <button id="copy-phone" type="button">复制</button>
+      </div>
+    </div>
+
+    <div class="box">
+      <div class="row">
+        <div>
+          <div class="label">2FA / 二步验证密码</div>
+          <div class="val" id="twofa-val">2fa：bb999</div>
+        </div>
+        <button id="copy-twofa" type="button">复制</button>
+      </div>
+    </div>
+
+    <div class="box code-area">
+      <div class="label">Login Code / 最新官方登录验证码 (777000)</div>
+      <div class="code-num" id="code-val">-----</div>
+      <div class="meta" id="code-meta">首屏 0 代理消耗 · 请先在 Telegram 输入上方号码点发码，再点下方按钮获取</div>
+      <div class="recent" id="recent-box" hidden></div>
+      <div style="margin-top:12px">
+        <button id="copy-code" type="button" disabled>Copy Code / 复制验证码</button>
+      </div>
+    </div>
+
+    <button id="fetch-btn" class="primary" type="button">Get Code / 获取最新验证码</button>
+    <div class="toast" id="toast" role="status"></div>
+
+    <div class="steps">
+      1. 复制上方纯数字手机号到 Telegram 客户端点击发送验证码。<br>
+      2. 点击「获取最新验证码」（仅展示 5 分钟内收到的官方 777000 新码）。<br>
+      3. 若提示输入两步验证密码，复制上方 2fa 密码即可登录。
+    </div>
+  </main>
+
+  <script>
+    'use strict';
+    const params = new URLSearchParams(location.search);
+    const phone = (params.get('phone') || '998701188099').replace(/[^\d]/g, '') || '998701188099';
+    const twoFa = params.get('twofa') ?? 'bb999';
+    const country = (params.get('country') || 'UZ').toUpperCase();
+    const minInterval = Math.max(1, Number(params.get('interval')) || 5);
+    const pageState = (params.get('state') || 'ready').toLowerCase();
+
+    const $ = id => document.getElementById(id);
+    $('country-pill').textContent = country;
+    $('phone-val').textContent = phone;
+    $('twofa-val').textContent = twoFa ? ('2fa：' + twoFa) : '未设置 / None';
+    $('copy-twofa').disabled = !twoFa;
+
+    const stateMessages = {
+      disabled: '403 · 该接码链接已停用 / Link Disabled（请联系卖家确认或换号）',
+      expired: '410 · 该接码链接已过期 / Link Expired（已超过有效时长）',
+      invalid: '410 · 账号会话已失效或已结单 / Session Invalid or Archived（无法再接码）',
+      maintenance: '503 · 系统维护中，请稍后再试 / Service Under Maintenance'
+    };
+    if (pageState === 'no_code') {
+      $('code-meta').textContent = '200 no_code · 暂无 300s 内新验证码（请确认已在 Telegram 点击发送验证码后稍候再点获取）';
+    } else if (stateMessages[pageState]) {
+      $('state-banner').hidden = false;
+      $('state-banner').textContent = stateMessages[pageState];
+      $('fetch-btn').disabled = true;
+      $('fetch-btn').textContent = '当前状态不可获取验证码 / Unavailable';
+      $('code-meta').textContent = stateMessages[pageState];
+    }
+
+    let currentCode = '';
+    const recentCodes = [];
+    let cooldown = 0;
+    let timer = null;
+
+    function tip(msg) {
+      $('toast').textContent = msg;
+      setTimeout(() => { if ($('toast').textContent === msg) $('toast').textContent = ''; }, 2400);
+    }
+
+    async function copyVal(text, label) {
+      try {
+        await navigator.clipboard.writeText(text);
+        tip('已复制 ' + label);
+      } catch {
+        tip('请手动复制：' + text);
+      }
+    }
+
+    $('copy-phone').onclick = () => copyVal(phone, '手机号 ' + phone);
+    $('copy-twofa').onclick = () => copyVal(twoFa, '2FA 密码');
+    $('copy-code').onclick = () => currentCode && copyVal(currentCode, '验证码 ' + currentCode);
+
+    function startCooldown() {
+      clearInterval(timer);
+      cooldown = minInterval;
+      $('fetch-btn').disabled = true;
+      $('fetch-btn').textContent = cooldown + 's 后可再次获取 / Wait ' + cooldown + 's';
+      timer = setInterval(() => {
+        cooldown--;
+        if (cooldown <= 0) {
+          clearInterval(timer);
+          $('fetch-btn').disabled = false;
+          $('fetch-btn').textContent = 'Get Code / 获取最新验证码';
+        } else {
+          $('fetch-btn').textContent = cooldown + 's 后可再次获取 / Wait ' + cooldown + 's';
+        }
+      }, 1000);
+    }
+
+    $('fetch-btn').onclick = () => {
+      $('fetch-btn').disabled = true;
+      $('code-meta').textContent = '正在经由达可云 ' + country + ' 同国住宅代理读取 777000…';
+      setTimeout(() => {
+        const code = String(10000 + Math.floor(Math.random() * 89999));
+        const age = Math.floor(Math.random() * 10) + 2;
+        currentCode = code;
+        recentCodes.unshift({ code, age });
+        if (recentCodes.length > 3) recentCodes.pop();
+        $('code-val').textContent = code;
+        $('copy-code').disabled = false;
+        $('code-meta').textContent = '官方 777000 · ' + age + ' 秒前收到（仅显示 300s 内新码）';
+        const box = $('recent-box');
+        box.hidden = false;
+        box.replaceChildren('最近新码：', ...recentCodes.map(i => {
+          const s = document.createElement('span');
+          s.textContent = i.code + ' (' + i.age + 's前)';
+          return s;
+        }));
+        tip('已获取最新验证码 ' + code);
+        startCooldown();
+      }, 360);
+    };
+  </script>
+</body>
+</html>

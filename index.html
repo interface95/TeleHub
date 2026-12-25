@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'">
   <title>TeleHub · 账号管理</title>
-  <link rel="stylesheet" href="preview.css">
-  <script src="preview.js" defer></script>
+  <link rel="stylesheet" href="preview.css?v=20261225">
+  <script src="preview.js?v=20261225c" defer></script>
 </head>
 <body>
   <svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -21,6 +21,9 @@
     <symbol id="icon-list" viewBox="0 0 24 24"><path d="M4 6h.1M4 12h.1M4 18h.1" stroke-width="3"/><path d="M9 6h11M9 12h11M9 18h11"/></symbol>
     <symbol id="icon-more" viewBox="0 0 24 24"><path d="M5 12h.1m6.9 0h.1m6.9 0h.1" stroke-width="3.4"/></symbol>
     <symbol id="icon-file" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M8 13h8M8 17h5"/></symbol>
+    <symbol id="icon-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.2 2.4 2.4 4.8-5.2"/></symbol>
+    <symbol id="icon-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.5.5l2.5-2.5a5 5 0 0 0-7.1-7.1L11.5 5.3"/><path d="M14 11a5 5 0 0 0-7.5-.5L4 13a5 5 0 0 0 7.1 7.1l1.4-1.4"/></symbol>
+    <symbol id="icon-lock" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
     <symbol id="icon-download" viewBox="0 0 24 24"><path d="M3 15v4q0 2 2 2h14q2 0 2-2v-4M12 3v12m-5-5 5 5 5-5"/></symbol>
     <symbol id="icon-reset" viewBox="0 0 24 24"><path d="M3 4v6h6M3 10a9 9 0 1 1 1 7"/></symbol>
     <symbol id="icon-trash" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M5 6l1 13q0 2 2 2h8q2 0 2-2l1-13m-9 4v7m4-7v7"/></symbol>
@@ -41,7 +44,7 @@
   <div id="shade" hidden></div>
   <aside id="sidebar" aria-label="管理菜单">
     <div class="brand"><svg aria-hidden="true"><use href="#icon-plane"/></svg><span>TeleHub</span></div>
-    <span class="section-label">我的工作台</span>
+    <span class="section-label">TG 接码工作台</span>
     <nav aria-label="主导航">
       <button aria-current="page" data-view="accounts"><svg><use href="#icon-users"/></svg>账号管理</button>
       <button data-view="proxies"><svg><use href="#icon-server"/></svg>代理管理</button>
@@ -55,8 +58,8 @@
   <main>
     <div class="topbar">
       <button id="drawer" aria-label="打开菜单" aria-controls="sidebar" aria-expanded="false"><svg><use href="#icon-menu"/></svg></button>
-      <div class="workspace"><svg aria-hidden="true"><use href="#icon-plane"/></svg>Telegram 工作台</div>
-      <div class="strip" title="按需拉取，仅查询通知状态"><strong>演示环境</strong><span>按需拉取</span></div>
+      <div class="workspace"><svg aria-hidden="true"><use href="#icon-plane"/></svg>Telegram 接码平台</div>
+      <div class="strip" title="按需连接 777000 读取登录验证码，默认走达可云同国代理"><strong>演示原型</strong><span>达可云接码</span></div>
       <button id="quick-search" title="搜索账号" aria-label="搜索账号"><svg><use href="#icon-search"/></svg><kbd>⌘K</kbd></button>
       <div class="theme-picker">
         <button id="switch-theme" aria-expanded="false" aria-controls="theme-options" aria-label="切换主题" title="切换主题"><svg><use href="#icon-sun"/></svg><svg><use href="#icon-moon"/></svg></button>
@@ -74,20 +77,24 @@
         <h1>账号管理</h1>
       </div>
       <div class="actions">
-        <button id="api" class="box"><svg><use href="#icon-code"/></svg>API 预览</button>
+        <button id="api" class="box"><svg><use href="#icon-code"/></svg>接码预览</button>
         <button id="export-api" class="box"><svg><use href="#icon-download"/></svg>导出 API</button>
         <button id="export-file" class="box"><svg><use href="#icon-file"/></svg>导出文件</button>
-        <button id="import" class="primary"><svg><use href="#icon-upload"/></svg>批量导入</button>
-        <button id="add" class="primary" hidden><svg><use href="#icon-plus"/></svg>添加代理</button>
+        <button id="import" class="primary"><svg><use href="#icon-upload"/></svg>导入 Session</button>
+        <button id="add" class="primary" hidden><svg><use href="#icon-plus"/></svg>添加静态代理</button>
       </div>
       <div class="breadcrumb"><button id="home">工作台</button><span id="current">账号管理</span></div>
     </header>
     <div id="accounts">
       <section class="panel filter-panel" aria-label="筛选账号">
-        <div class="stats" aria-label="按状态筛选"><span>拉取状态</span></div>
+        <div class="stats" aria-label="按状态筛选"><span>账号状态</span></div>
         <div class="filters">
           <label class="box picker"><small>账号分组</small><span>全部</span><svg><use href="#icon-down"/></svg><select id="group" aria-label="分组筛选"><option value="">全部</option></select></label>
-          <label class="box search"><svg><use href="#icon-search"/></svg><input id="query" type="search" aria-label="搜索账号、手机号或 GUID" placeholder="搜索账号、手机号或 GUID"></label>
+          <label class="box picker"><small>归属国家</small><span>全部国家</span><svg><use href="#icon-down"/></svg><select id="country-filter" aria-label="国家筛选"><option value="">全部国家</option></select></label>
+          <label class="box picker"><small>出库状态</small><span>全部库存</span><svg><use href="#icon-down"/></svg><select id="stock" aria-label="出库状态筛选"><option value="">全部库存</option><option value="in_stock">在库未出</option><option value="exported">已出库</option></select></label>
+          <label class="box search"><svg><use href="#icon-search"/></svg><input id="query" type="search" aria-label="搜索账号、手机号、GUID 或出库备注" placeholder="搜索账号、手机号、GUID 或出库备注"></label>
+          <button id="multi-lookup" class="clear"><svg><use href="#icon-list"/></svg>多号定位</button>
+          <button id="pick-count" class="clear"><svg><use href="#icon-check"/></svg>按量选号</button>
           <button id="clear" class="clear"><svg><use href="#icon-reset"/></svg>清除筛选</button>
         </div>
       </section>
@@ -99,8 +106,12 @@
             <button id="cancel">取消选择</button>
           </div>
           <div class="batch-actions">
+            <button id="bulk-check"><svg><use href="#icon-check"/></svg>出库前查号</button>
             <button id="bulk-export"><svg><use href="#icon-download"/></svg>导出 API</button>
             <button id="bulk-file"><svg><use href="#icon-file"/></svg>导出文件</button>
+            <button id="bulk-toggle-link"><svg><use href="#icon-link"/></svg>批量链接策略</button>
+            <button id="bulk-return-stock"><svg><use href="#icon-reset"/></svg>退回在库</button>
+            <button id="bulk-archive"><svg><use href="#icon-lock"/></svg>结单销毁</button>
             <button id="reset-guid"><svg><use href="#icon-reset"/></svg>重置 GUID</button>
             <button id="move"><svg><use href="#icon-folder"/></svg>移动分组</button>
             <button id="delete-accounts"><svg><use href="#icon-trash"/></svg>删除账号</button>
@@ -109,8 +120,8 @@
         <table>
           <thead><tr>
             <th><input type="checkbox" id="all" aria-label="选择本页账号"></th>
-            <th>Telegram 账号</th><th>账号 GUID</th><th>分组</th><th>上次拉取结果</th>
-            <th>上次拉取时间</th><th>操作</th>
+            <th>Telegram 账号</th><th>接码 GUID / 链接</th><th>分组</th><th>接码状态</th>
+            <th>最近拉取</th><th>操作</th>
           </tr></thead>
           <tbody></tbody>
         </table>
@@ -125,12 +136,81 @@
         </footer>
       </section>
     </div>
-    <section class="panel" id="proxies" hidden>
-      <div class="toolbar"><h2>代理列表</h2><span id="proxy-count" class="muted"></span>
-        <div class="proxy-summary"><span id="enabled-count"></span><span id="disabled-count"></span></div>
+    <section id="proxies" hidden>
+      <div class="panel duckip-panel">
+        <div class="toolbar">
+          <div>
+            <h2>达可云（DuckIP）动态住宅代理通道</h2>
+            <p class="subnote">默认全部账号强制走达可云 SOCKS5 住宅代理，连续 3 次提取或国家核验失败直接阻断，严禁回退本机直连。</p>
+          </div>
+          <div class="duckip-toolbar-actions">
+            <button id="duckip-test" class="box"><svg><use href="#icon-check"/></svg>一键测试提取</button>
+            <button id="duckip-save" class="primary">保存配置</button>
+          </div>
+        </div>
+        <div class="duckip-whitelist">
+          <span>本机出口公网 IP（添加到可云白名单）：<strong id="server-public-ip">203.0.113.45</strong></span>
+          <button id="copy-server-ip" class="link" type="button">复制 IP</button>
+          <span class="muted">· 通道健康：<b id="duckip-health">正常（未熔断）</b></span>
+        </div>
+        <div class="duckip-grid">
+          <label class="field">
+            <span>提取接口（ApiBase）</span>
+            <input id="duck-api" class="box" type="url" placeholder="http://api.duckip.com/web_v1/ip/get-ip-v3">
+          </label>
+          <label class="field">
+            <span>授权密钥（AppKey · 仅存本地不入库）</span>
+            <input id="duck-key" class="box" type="password" placeholder="请输入达可云 AppKey">
+          </label>
+          <label class="field">
+            <span>代理国家</span>
+            <select id="duck-country" class="box">
+              <option value="AUTO">AUTO · 自动跟随账号手机号国家（推荐）</option>
+              <option value="UZ">UZ · 乌兹别克斯坦 (+998)</option>
+              <option value="CO">CO · 哥伦比亚 (+57)</option>
+              <option value="US">US · 美国 (+1)</option>
+              <option value="ID">ID · 印尼 (+62)</option>
+              <option value="ZA">ZA · 南非 (+27)</option>
+              <option value="PH">PH · 菲律宾 (+63)</option>
+              <option value="GB">GB · 英国 (+44)</option>
+              <option value="CA">CA · 加拿大 (+1)</option>
+              <option value="BR">BR · 巴西 (+55)</option>
+              <option value="MX">MX · 墨西哥 (+52)</option>
+              <option value="DE">DE · 德国 (+49)</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>轮换模式</span>
+            <select id="duck-rotation" class="box">
+              <option value="PerAccount">每号一换（最防关联）</option>
+              <option value="OnFailure">有效期内复用，509 过期/断连自动续接</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>节点生命周期（分钟）</span>
+            <input id="duck-life" class="box" type="number" min="5" max="1440" value="30">
+          </label>
+          <label class="field">
+            <span>产品类型（pt）</span>
+            <input id="duck-pt" class="box" type="number" min="1" max="99" value="9">
+          </label>
+        </div>
+        <div class="duckip-rules">
+          <span>250ms 全局提取节流</span>
+          <span>三层国家一致校验</span>
+          <span>出口 IP 实测核验</span>
+          <span>3 次失败硬阻断不直连</span>
+          <span>509 过期自动换同国节点</span>
+        </div>
+        <div id="duckip-result" class="duckip-result" hidden></div>
       </div>
-      <div class="entry labels"><span>代理名称</span><span>协议</span><span>状态</span><span>操作</span></div>
-      <div id="nodes"></div>
+      <div class="panel">
+        <div class="toolbar"><h2>自定义静态代理（可选单号覆盖）</h2><span id="proxy-count" class="muted"></span>
+          <div class="proxy-summary"><span id="enabled-count"></span><span id="disabled-count"></span></div>
+        </div>
+        <div class="entry labels"><span>代理名称 / 地址</span><span>协议</span><span>状态</span><span>操作</span></div>
+        <div id="nodes"></div>
+      </div>
     </section>
     <section id="history" hidden>
       <div class="panel filter-panel">
@@ -142,15 +222,28 @@
           <button data-minutes="10080" aria-pressed="false">7d</button>
         </div>
         <div class="filters">
-          <label class="box picker"><small>拉取结果</small><span>全部</span><svg><use href="#icon-down"/></svg>
-            <select id="result" aria-label="筛选拉取结果"><option value="">全部</option><option value="success">拉取成功</option><option value="error">拉取失败</option></select>
+          <label class="box picker"><small>操作类型</small><span>全部类型</span><svg><use href="#icon-down"/></svg>
+            <select id="record-action" aria-label="筛选操作类型">
+              <option value="">全部类型</option>
+              <option value="code_pull">买家接码</option>
+              <option value="pre_export_check">出库查号</option>
+            </select>
           </label>
-          <label class="box search"><svg><use href="#icon-search"/></svg><input type="search" id="find-record" placeholder="搜索账号或 GUID" aria-label="搜索拉取记录"></label>
+          <label class="box picker"><small>拉取结果</small><span>全部</span><svg><use href="#icon-down"/></svg>
+            <select id="result" aria-label="筛选拉取结果">
+              <option value="">全部</option>
+              <option value="success">成功（已获码/正常）</option>
+              <option value="no_code">暂无新验证码</option>
+              <option value="error">失败 / 已失效</option>
+            </select>
+          </label>
+          <label class="box search"><svg><use href="#icon-search"/></svg><input type="search" id="find-record" placeholder="搜索账号、验证码、GUID 或来源 IP" aria-label="搜索拉取记录"></label>
           <button id="clear-history-filters" class="clear"><svg><use href="#icon-reset"/></svg>清除筛选</button>
         </div>
       </div>
       <div class="panel">
-        <div class="entry labels"><span>Telegram 账号</span><span>账号 GUID</span><span>拉取结果</span><span>拉取时间</span></div>
+        <div class="history-summary" id="history-summary"></div>
+        <div class="entry labels"><span>Telegram 账号</span><span>接码 GUID / 出口</span><span>结果与验证码</span><span>时间与来源 IP</span></div>
         <div id="records" role="group" aria-label="拉取记录列表" tabindex="-1"></div>
         <footer>
           <div><span id="record-count" aria-live="polite"></span>
@@ -162,21 +255,95 @@
         </footer>
       </div>
     </section>
-    <section class="panel" id="settings" hidden>
-      <div class="toolbar"><h2>使用偏好</h2><button class="link" id="defaults"><svg><use href="#icon-reset"/></svg>恢复默认</button></div>
-      <label>
-        <svg aria-hidden="true"><use href="#icon-rows"/></svg>
-        <span>账号列表密度<small>调整账号列表的行高</small></span>
-        <select aria-label="账号列表密度" id="density" class="box"><option value="normal">标准</option><option value="compact">紧凑</option></select></label>
-      <label>
-        <svg aria-hidden="true"><use href="#icon-list"/></svg>
-        <span>每页账号数量<small>设置账号列表每页显示的条数</small></span>
-        <select aria-label="每页账号数量" id="page-size" class="box"><option value="8">8 条</option><option value="16">16 条</option><option value="32">32 条</option></select></label>
-      <label>
-        <svg aria-hidden="true"><use href="#icon-folder"/></svg>
-        <span>默认导入分组<small>未筛选分组时，导入账号默认归入此组</small></span>
-        <select aria-label="默认导入分组" id="default-group" class="box"></select></label>
-      <footer><span id="saved" role="status">主题和偏好保存在此浏览器中，演示数据刷新后重置。</span></footer>
+    <section id="settings" hidden>
+      <div class="panel settings-card">
+        <div class="toolbar"><h2>接码服务与安全设置</h2><button class="box" id="change-password"><svg><use href="#icon-lock"/></svg>修改登录密码</button></div>
+        <div class="duckip-whitelist">
+          <span>本机出口公网 IP（添加到可云白名单）：<strong id="server-public-ip">203.0.113.45</strong></span>
+          <button id="copy-server-ip" class="link" type="button">复制 IP</button>
+          <span class="muted">· 通道健康：<b id="duckip-health">正常（未熔断）</b></span>
+        </div>
+        <div class="duckip-grid">
+          <label class="field">
+            <span>对外接码总开关（维护模式一键停服）</span>
+            <select id="public-api-enabled" class="box">
+              <option value="1">正常对外接码（运行中）</option>
+              <option value="0">维护暂停（外部链接统一返回 503）</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>主对外接码域名（拼接买家链接）</span>
+            <input id="public-base" class="box" type="url" placeholder="https://668.5689889.uk">
+          </label>
+          <label class="field">
+            <span>备用接码域名（主域名标红时秒切）</span>
+            <input id="backup-base" class="box" type="url" placeholder="https://backup.example.uk">
+          </label>
+          <label class="field">
+            <span>接码路径前缀（如 ly → /ly/{guid}/GetHTML）</span>
+            <input id="link-prefix" class="box" type="text" placeholder="ly" maxlength="24">
+          </label>
+          <label class="field">
+            <span>/GetHTML 首屏拉码模式</span>
+            <select id="html-fetch-mode" class="box">
+              <option value="on_click">按需点击（首屏0代理，脚本或?auto=1自动直出）</option>
+              <option value="ssr_direct">SSR 直出兼容（打开即服务端直出验证码）</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>反代真实 IP 信任模式（套 CF/Nginx 必选）</span>
+            <select id="trust-proxy-headers" class="box">
+              <option value="none">直连部署（取源连接 IP）</option>
+              <option value="nginx">Nginx 反代（读取 X-Real-IP / X-Forwarded-For）</option>
+              <option value="cloudflare">Cloudflare CDN（读取 CF-Connecting-IP）</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>单号最短间隔（秒）</span>
+            <input id="min-interval" class="box" type="number" min="1" max="3600" value="5">
+          </label>
+          <label class="field">
+            <span>单号短期缓存（秒 · 防并发刷码）</span>
+            <input id="cache-seconds" class="box" type="number" min="0" max="300" value="8">
+          </label>
+          <label class="field">
+            <span>新码有效时效门槛（秒 · 防旧码误导）</span>
+            <input id="max-code-age" class="box" type="number" min="30" max="3600" value="300">
+          </label>
+          <label class="field">
+            <span>默认 Telegram API ID（无 JSON 时兜底）</span>
+            <input id="default-api-id" class="box" type="number" placeholder="例如 2040">
+          </label>
+          <label class="field">
+            <span>批量查号并发上限（1–10，防代理积压）</span>
+            <input id="check-concurrency" class="box" type="number" min="1" max="10" value="3">
+          </label>
+          <label class="field">
+            <span>拉取记录自动保留天数（7–180 天）</span>
+            <input id="record-retention" class="box" type="number" min="7" max="180" value="30">
+          </label>
+        </div>
+        <div class="settings-card-foot">
+          <span class="muted">单号并发自动排队，死号自动熔断；数据库与私有 Session 支持站外热备。</span>
+          <button id="save-service-settings" class="primary">保存服务配置</button>
+        </div>
+      </div>
+      <div class="panel" id="preferences-panel">
+        <div class="toolbar"><h2>使用偏好</h2><button class="link" id="defaults"><svg><use href="#icon-reset"/></svg>恢复默认</button></div>
+        <label>
+          <svg aria-hidden="true"><use href="#icon-rows"/></svg>
+          <span>账号列表密度<small>调整账号列表的行高</small></span>
+          <select aria-label="账号列表密度" id="density" class="box"><option value="normal">标准</option><option value="compact">紧凑</option></select></label>
+        <label>
+          <svg aria-hidden="true"><use href="#icon-list"/></svg>
+          <span>每页账号数量<small>设置账号列表每页显示的条数</small></span>
+          <select aria-label="每页账号数量" id="page-size" class="box"><option value="8">8 条</option><option value="16">16 条</option><option value="32">32 条</option></select></label>
+        <label>
+          <svg aria-hidden="true"><use href="#icon-folder"/></svg>
+          <span>默认导入分组<small>未筛选分组时，导入账号默认归入此组</small></span>
+          <select aria-label="默认导入分组" id="default-group" class="box"></select></label>
+        <footer><span id="saved" role="status">主题和偏好保存在此浏览器中，演示数据刷新后重置。</span></footer>
+      </div>
     </section>
   </main>
   <div id="account-menu" role="menu" aria-label="账号操作" hidden></div>

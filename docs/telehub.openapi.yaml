@@ -1,10 +1,12 @@
 openapi: 3.0.3
 info:
-  title: TeleHub 管理与通知状态 API
-  version: 0.3.0
+  title: TeleHub · Telegram 接码平台 API
+  version: 1.0.0
   description: |
-    单管理员首版设计草案。使用同源登录页，浏览器写操作同时提供 Cookie 和防伪头。
-    管理员初始密码在服务器本地设置，管理 API 不向外部调用者开放。
+    单管理员 Telegram 接码平台接口契约。
+    管理接口使用同源 Cookie + CSRF 令牌认证；买家接码接口（/api/v1/code/{guid}、/{prefix}/{guid}/GetCode 与极简网页 /{prefix}/{guid}/GetHTML）
+    凭独立 GUID 访问，无需登录后台。所有 Telegram 连接默认强制经由达可云（DuckIP）同国住宅 SOCKS5 代理，
+    严禁回退本机直连。
 servers:
   - url: /
 security:
@@ -12,7 +14,7 @@ security:
 tags:
   - name: 系统
   - name: 账号
-  - name: 通知
+  - name: 接码
   - name: 代理
 paths:
   /api/health:
@@ -23,7 +25,7 @@ paths:
       security: []
       responses:
         '200':
-          description: 服务已启动
+          description: 服务正常
           content:
             application/json:
               schema:
@@ -31,14 +33,18 @@ paths:
                 required: [status]
                 properties:
                   status: {type: string, enum: [ok]}
+
   /api/session:
     get:
       operationId: currentAdmin
       tags: [系统]
-      summary: 读取管理员身份和防伪令牌
+      summary: 读取当前管理员会话与 CSRF 令牌
       responses:
         '200':
-          description: 登录后读取，禁止缓存
+          description: 已登录管理员信息
+          headers:
+            Cache-Control:
+              schema: {type: string, enum: [no-store]}
           content:
             application/json:
               schema:
@@ -48,16 +54,13 @@ paths:
                   name: {type: string}
                   csrfToken: {type: string}
         default: {$ref: '#/components/responses/Error'}
+
   /api/auth/change-password:
     post:
       operationId: changePassword
       tags: [系统]
-      summary: 修改 TeleHub 管理员登录密码
-      description: |
-        校验当前密码，拒绝与当前密码相同或不符合策略的新密码。
-        客户端和服务端先做 NFC 规范化，再按 Unicode 码点校验长度，不裁剪首尾空格。
-        两次新密码的比对由页面完成。成功后所有后台会话失效，需重新登录。
-        仅操作管理员凭据，不修改托管账号或其 GUID。
+      summary: 修改管理员登录密码
+      description: 校验当前密码与新密码策略，成功后轮换安全标记并使所有设备旧会话失效。
       security:
         - AdminCookie: []
           Csrf: []
@@ -70,52 +73,35 @@ paths:
               additionalProperties: false
               required: [currentPassword, newPassword]
               properties:
-                currentPassword:
-                  type: string
-                  format: password
-                  writeOnly: true
-                  minLength: 1
-                  maxLength: 128
-                  description: 当前有效的后台登录密码
-                newPassword:
-                  type: string
-                  format: password
-                  writeOnly: true
-                  minLength: 15
-                  maxLength: 128
-                  description: 新登录密码，拒绝全空白、常用弱密码和当前密码
+                currentPassword: {type: string, format: password, writeOnly: true, minLength: 1, maxLength: 128}
+                newPassword: {type: string, format: password, writeOnly: true, minLength: 12, maxLength: 128}
       responses:
         '204':
-          description: 修改成功，旧会话全部失效，清除当前 Cookie 后重新登录
+          description: 改密成功，所有旧会话失效
           headers:
             Cache-Control:
               schema: {type: string, enum: [no-store]}
-            Set-Cookie:
-              description: 将当前管理员登录 Cookie 设为过期
-              schema: {type: string}
-        '400':
-          description: 当前密码错误、新旧密码相同或新密码不符合策略，不回显输入
-          content:
-            application/problem+json:
-              schema: {$ref: '#/components/schemas/Problem'}
+        '400': {$ref: '#/components/responses/Error'}
         '401': {$ref: '#/components/responses/Error'}
         '403': {$ref: '#/components/responses/Error'}
-        '409': {$ref: '#/components/responses/Error'}
-        '429': {$ref: '#/components/responses/Error'}
         default: {$ref: '#/components/responses/Error'}
-  /api/settings/limits:
+
+  /api/settings:
     get:
-      operationId: getLimitSettings
+      operationId: getSystemSettings
       tags: [系统]
-      summary: 查看状态查询与文件下载的限制
+      summary: 读取对外接码基址、默认 TG API 凭据及限流缓存配置
       responses:
-        '200': {$ref: '#/components/responses/LimitSettings'}
+        '200':
+          description: 当前系统配置（defaultApiHash 脱敏回显）
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SystemSettings'}
         default: {$ref: '#/components/responses/Error'}
     put:
-      operationId: updateLimitSettings
+      operationId: updateSystemSettings
       tags: [系统]
-      summary: 管理员保存限制策略
-      description: 同一事务保存两套策略，版本递增。下一次请求使用新配置，不清空已有用量。
+      summary: 保存系统配置与单号取码限流策略
       security:
         - AdminCookie: []
           Csrf: []
@@ -123,213 +109,249 @@ paths:
         required: true
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/LimitSettings'}
-            example:
-              version: 1
-              statusQuery: {enabled: true, minIntervalSeconds: 10, perMinute: 6, dailyLimit: 100, cacheSeconds: 30}
-              fileDownload: {enabled: true, minIntervalSeconds: 5, perMinute: 5, dailyLimit: 30, cacheSeconds: 60}
+            schema: {$ref: '#/components/schemas/SystemSettingsUpdate'}
       responses:
-        '200': {$ref: '#/components/responses/LimitSettings'}
+        '200':
+          description: 已保存的新配置
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SystemSettings'}
         '400': {$ref: '#/components/responses/Error'}
         '409': {$ref: '#/components/responses/Error'}
         default: {$ref: '#/components/responses/Error'}
-  /api/settings/usage:
-    get:
-      operationId: getUsage
-      tags: [系统]
-      summary: 管理员查看单个账号查询用量或管理员下载用量
-      description: 只读，不消耗业务额度。查询状态用量时必须传 accountId，下载用量时禁止传入。
-      parameters:
-        - name: operation
-          in: query
-          required: true
-          schema: {type: string, enum: [statusQuery, fileDownload]}
-        - name: accountId
-          in: query
-          schema: {$ref: '#/components/schemas/Id'}
-      responses:
-        '200':
-          description: UTC 自然日和最近 60 秒的用量。关闭时 nextAllowedAt 为 null，立即可用时为当前时间。
-          headers:
-            Cache-Control:
-              schema: {type: string, enum: [no-store]}
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: false
-                required: [enabled, todayUsed, todayRemaining, minuteUsed, minuteRemaining, nextAllowedAt, dailyResetAt]
-                properties:
-                  enabled: {type: boolean}
-                  todayUsed: {type: integer, minimum: 0}
-                  todayRemaining: {type: integer, minimum: 0}
-                  minuteUsed: {type: integer, minimum: 0}
-                  minuteRemaining: {type: integer, minimum: 0}
-                  nextAllowedAt: {$ref: '#/components/schemas/OptionalTimestamp'}
-                  dailyResetAt: {type: string, format: date-time}
-        '400': {$ref: '#/components/responses/Error'}
-        '404': {$ref: '#/components/responses/Error'}
-        default: {$ref: '#/components/responses/Error'}
+
   /api/groups:
     get:
       operationId: listGroups
       tags: [账号]
-      summary: 读取分组，按配置顺序排列
+      summary: 获取账号分组列表
       responses:
         '200':
-          description: 可用分组
+          description: 分组列表
           content:
             application/json:
               schema:
                 type: array
                 items: {$ref: '#/components/schemas/Group'}
         default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: createGroup
+      tags: [账号]
+      summary: 新建自定义账号分组（按批次/渠道/客户归类）
+      security:
+        - AdminCookie: []
+          Csrf: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name]
+              properties:
+                name: {type: string, minLength: 1, maxLength: 32}
+      responses:
+        '201':
+          description: 已创建分组
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Group'}
+        '409': {$ref: '#/components/responses/Error'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /api/accounts/stock-summary:
+    get:
+      operationId: getCountryStockSummary
+      tags: [账号]
+      summary: 按国家统计在库可接码现货、未检测与已出库数量
+      responses:
+        '200':
+          description: 按国家聚合的库存概览
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [countryCode, readyInStock, idleInStock, exported, total]
+                  properties:
+                    countryCode: {type: string}
+                    readyInStock: {type: integer, minimum: 0}
+                    idleInStock: {type: integer, minimum: 0}
+                    exported: {type: integer, minimum: 0}
+                    total: {type: integer, minimum: 0}
+        default: {$ref: '#/components/responses/Error'}
+
   /api/accounts:
     get:
       operationId: listAccounts
       tags: [账号]
-      summary: 按内部 ID 倒序查询有效账号
+      summary: 分页查询有效账号及全局状态统计
       parameters:
         - {$ref: '#/components/parameters/Page'}
         - {$ref: '#/components/parameters/PageSize'}
         - {$ref: '#/components/parameters/Search'}
         - in: query
+          name: phones
+          description: 可选，逗号分隔的多条纯数字手机号，用于售后批量精准定位账号
+          schema: {type: string, maxLength: 4000}
+        - in: query
           name: groupId
           schema: {$ref: '#/components/schemas/Id'}
         - in: query
+          name: countryCode
+          description: 按两位大写国家代码精确筛选（如 CO、US、ID）
+          schema: {type: string, pattern: '^[A-Z]{2}$'}
+        - in: query
           name: status
-          schema: {$ref: '#/components/schemas/Status'}
+          schema: {$ref: '#/components/schemas/AccountStatus'}
+        - in: query
+          name: stockState
+          schema: {$ref: '#/components/schemas/StockState'}
       responses:
         '200':
-          description: total 按筛选结果统计，counts 按全部未删除账号统计
+          description: 账号分页结果与状态计数
           content:
             application/json:
               schema:
                 allOf:
                   - {$ref: '#/components/schemas/PageInfo'}
                   - type: object
-                    required: [items, counts]
+                    required: [counts, items]
                     properties:
+                      counts:
+                        type: object
+                        required: [all, ready, idle, cooldown, invalid, inStock, exported]
+                        properties:
+                          all: {type: integer, minimum: 0}
+                          ready: {type: integer, minimum: 0, description: 可接码账号数}
+                          idle: {type: integer, minimum: 0, description: 未检测账号数}
+                          cooldown: {type: integer, minimum: 0, description: TG 限流冷却中账号数}
+                          invalid: {type: integer, minimum: 0, description: 已失效/掉线账号数}
+                          inStock: {type: integer, minimum: 0, description: 在库未出账号数}
+                          exported: {type: integer, minimum: 0, description: 已出库账号数}
                       items:
                         type: array
                         items: {$ref: '#/components/schemas/Account'}
-                      counts:
-                        type: object
-                        required: [total, idle, success, error]
-                        properties:
-                          total: {type: integer, minimum: 0}
-                          idle: {type: integer, minimum: 0}
-                          success: {type: integer, minimum: 0}
-                          error: {type: integer, minimum: 0}
         default: {$ref: '#/components/responses/Error'}
+
   /api/accounts/{id}:
     get:
       operationId: getAccount
       tags: [账号]
-      summary: 查询有效账号详情
+      summary: 查看单个账号详情（含完整手机号、2FA、国家、设备指纹摘要与链接限制）
       parameters:
         - {$ref: '#/components/parameters/Id'}
       responses:
         '200':
-          description: 当前账号信息
+          description: 账号详情
+          headers:
+            Cache-Control:
+              schema: {type: string, enum: [no-store]}
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/Account'}
+              schema: {$ref: '#/components/schemas/AccountDetail'}
         '404': {$ref: '#/components/responses/Error'}
         default: {$ref: '#/components/responses/Error'}
-  /api/accounts/import:
-    post:
-      operationId: importAccounts
+    patch:
+      operationId: updateAccount
       tags: [账号]
-      summary: 原子导入授权账号清单
+      summary: 更新账号信息（国家代码、2FA、静态代理绑定、链接启停/次数/过期时间）
+      description: 支持修正 +1（US/CA）与 +7（RU/KZ）等国家归属，以及配置接码链接生命周期。
       security:
         - AdminCookie: []
           Csrf: []
+      parameters:
+        - {$ref: '#/components/parameters/Id'}
       requestBody:
         required: true
         content:
           application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              required: [groupId, items]
-              properties:
-                groupId: {$ref: '#/components/schemas/Id'}
-                items:
-                  type: array
-                  minItems: 1
-                  maxItems: 500
-                  items:
-                    type: object
-                    additionalProperties: false
-                    required: [sourceRef, name]
-                    properties:
-                      sourceRef: {type: string, pattern: '^[A-Za-z0-9_-]{1,48}$', description: 预先授权的非敏感业务编号}
-                      name: {type: string, minLength: 1, maxLength: 64}
-                      maskedPhone:
-                        type: string
-                        pattern: '^\+?[0-9 ]{1,8}\*{2,8}[0-9 ]{1,6}$'
-                        description: 可省略，只接收已脱敏号码
-            example:
-              groupId: 1
-              items:
-                - {sourceRef: demo_01, name: 演示账号一}
-                - {sourceRef: demo_02, name: 演示账号二}
-      responses:
-        '201':
-          description: 按输入顺序返回新账号和编号
-          content:
-            application/json:
-              schema:
-                type: array
-                items: {$ref: '#/components/schemas/Account'}
-        '400': {$ref: '#/components/responses/Error'}
-        '409': {$ref: '#/components/responses/Error'}
-        default: {$ref: '#/components/responses/Error'}
-  /api/accounts/selection:
-    post:
-      operationId: selectMatchingAccounts
-      tags: [账号]
-      summary: 获取全部筛选结果对应的固定目标集
-      description: 与账号列表使用相同筛选条件并按内部 ID 倒序。空条件代表全部有效账号。超过 2000 条返回 422，不截断。
-      security:
-        - AdminCookie: []
-          Csrf: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              properties:
-                q: {type: string, maxLength: 100}
-                groupId: {$ref: '#/components/schemas/Id'}
-                status: {$ref: '#/components/schemas/Status'}
+            schema: {$ref: '#/components/schemas/AccountUpdate'}
       responses:
         '200':
-          description: 无结果返回空数组。确认时展示名称和缩写，写入时只传 id 与 version
+          description: 更新后的账号详情
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AccountDetail'}
+        '400': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /api/accounts/import:
+    post:
+      operationId: importSessions
+      tags: [账号]
+      summary: 批量导入 Telegram Session 文件（.session + 同名 .json 或 .zip）
+      description: |
+        自动解析手机号、2FA、国家代码与原设备指纹（device_model、system_version、app_version、
+        lang_code、app_id/app_hash）。所有 .session 文件落盘到站点目录外的私有目录，
+        每个账号分配唯一 GUID。
+      security:
+        - AdminCookie: []
+          Csrf: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [groupId, files]
+              properties:
+                groupId: {$ref: '#/components/schemas/Id'}
+                staticProxyId:
+                  type: integer
+                  nullable: true
+                  description: 可选，留空则默认走达可云动态住宅代理
+                defaultTwoFa:
+                  type: string
+                  maxLength: 128
+                  nullable: true
+                  description: 可选默认统一 2FA 密码（如 bb999），自动填入未自带 2FA 的导入账号
+                maxSuccessPulls:
+                  type: integer
+                  minimum: 1
+                  nullable: true
+                linkExpiresInHours:
+                  type: integer
+                  minimum: 1
+                  nullable: true
+                files:
+                  type: array
+                  minItems: 1
+                  items: {type: string, format: binary}
+      responses:
+        '200':
+          description: 导入结果汇总（成功列表与单条失败原因）
           content:
             application/json:
               schema:
-                type: array
-                maxItems: 2000
-                items:
-                  type: object
-                  required: [id, version, name, guid]
-                  properties:
-                    id: {$ref: '#/components/schemas/Id'}
-                    version: {$ref: '#/components/schemas/Version'}
-                    name: {type: string}
-                    guid: {$ref: '#/components/schemas/Guid'}
-        '422': {$ref: '#/components/responses/Error'}
+                type: object
+                required: [importedCount, failedCount, imported, failures]
+                properties:
+                  importedCount: {type: integer, minimum: 0}
+                  failedCount: {type: integer, minimum: 0}
+                  imported:
+                    type: array
+                    items: {$ref: '#/components/schemas/Account'}
+                  failures:
+                    type: array
+                    items:
+                      type: object
+                      required: [fileName, reason]
+                      properties:
+                        fileName: {type: string}
+                        reason: {type: string}
+        '400': {$ref: '#/components/responses/Error'}
         default: {$ref: '#/components/responses/Error'}
+
   /api/accounts/batch:
     post:
-      operationId: changeAccounts
+      operationId: batchUpdateAccounts
       tags: [账号]
-      summary: 移动分组、轮换编号或软删除
-      description: 一行与多行共用。移动时 groupId 必填，其他操作禁止携带。冲突时整体回滚。
+      summary: 批量或单条移动分组、重置 GUID、启停接码链接或删除账号
       security:
         - AdminCookie: []
           Csrf: []
@@ -348,16 +370,37 @@ paths:
                     groupId: {$ref: '#/components/schemas/Id'}
                 - type: object
                   additionalProperties: false
+                  required: [action, targets, linkEnabled]
+                  properties:
+                    action: {type: string, enum: [setLinkEnabled]}
+                    targets: {$ref: '#/components/schemas/Targets'}
+                    linkEnabled: {type: boolean}
+                - type: object
+                  additionalProperties: false
                   required: [action, targets]
                   properties:
-                    action: {type: string, enum: [rotateGuid, delete]}
+                    action: {type: string, enum: [setLinkPolicy]}
                     targets: {$ref: '#/components/schemas/Targets'}
-            example:
-              action: rotateGuid
-              targets: [{id: 12, version: 3}, {id: 18, version: 1}]
+                    linkEnabled: {type: boolean}
+                    maxSuccessPulls: {type: integer, minimum: 1, nullable: true}
+                    linkExpiresInHours: {type: integer, minimum: 1, nullable: true}
+                    twoFactorPassword: {type: string, maxLength: 128, nullable: true, description: 可选，批量统一设置 2FA 密码}
+                - type: object
+                  additionalProperties: false
+                  required: [action, targets, rotateGuid]
+                  properties:
+                    action: {type: string, enum: [returnToStock]}
+                    targets: {$ref: '#/components/schemas/Targets'}
+                    rotateGuid: {type: boolean, default: true, description: 退回在库时是否同步重置 GUID 使前买家旧链接作废；同时自动清零已用取码次数与旧过期时间并恢复链接启用}
+                - type: object
+                  additionalProperties: false
+                  required: [action, targets]
+                  properties:
+                    action: {type: string, enum: [rotateGuid, archiveSession, delete], description: 'archiveSession=主动注销后台TG会话、销毁私有Session并结单归档（保留对账记录）'}
+                    targets: {$ref: '#/components/schemas/Targets'}
       responses:
         '200':
-          description: 成功后刷新账号列表，删除时 items 为空数组
+          description: 操作成功
           content:
             application/json:
               schema:
@@ -370,17 +413,64 @@ paths:
                     items: {$ref: '#/components/schemas/Account'}
         '409': {$ref: '#/components/responses/Error'}
         default: {$ref: '#/components/responses/Error'}
+
+  /api/accounts/pre-export-check:
+    post:
+      operationId: preExportCheckAccounts
+      tags: [账号]
+      summary: 出库前批量或单条查号（两档结果：正常可出库 / 异常不可出库）
+      description: |
+        逐号加单号互斥锁，通过达可云同国住宅代理（或绑定静态代理）连接 TG 执行会话验活（get_me），
+        不触发验证码发送，结果归为两档（ready=正常可出库，unavailable=异常不可出库），
+        并同步更新账号状态与拉取记录。严禁回退本机直连。
+      security:
+        - AdminCookie: []
+          Csrf: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [targets]
+              properties:
+                targets: {$ref: '#/components/schemas/Targets'}
+      responses:
+        '200':
+          description: 查号汇总与逐条两档结果
+          headers:
+            Cache-Control:
+              schema: {type: string, enum: [no-store]}
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [checkedAt, summary, items]
+                properties:
+                  checkedAt: {type: string, format: date-time}
+                  summary:
+                    type: object
+                    required: [total, ready, unavailable]
+                    properties:
+                      total: {type: integer, minimum: 1}
+                      ready: {type: integer, minimum: 0, description: 正常可出库数量}
+                      unavailable: {type: integer, minimum: 0, description: 异常不可出库数量}
+                  items:
+                    type: array
+                    items: {$ref: '#/components/schemas/PreExportCheckItem'}
+        '409': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+        default: {$ref: '#/components/responses/Error'}
+
   /api/accounts/export:
     post:
       operationId: exportAccounts
       tags: [账号]
-      summary: 下载账号文件或通知状态地址
+      summary: 导出账号清单文件或买家接码 API 链接
       description: |
-        两类文件共用管理员下载额度，每次获准生成一个文件计一次，缓存命中也计次。
-        targets 来自单行、已勾选、当前页或全部筛选。按传入顺序输出。
-        账号文件只使用 AccountExportRow 的五个字段，无拉取记录明细。
-        状态地址文件只含示例或已配置的状态地址，CSV 额外提供名称与 GUID。
-        正式地址对应 notification-status 的 POST 操作。必须独立授权并提供 Idempotency-Key。
+        accounts 模式导出账号清单（CSV/JSON），api 模式导出可直接发给买家的接码链接（TXT/CSV，含手机号、2FA、链接）。
+        导出操作本身不连 Telegram，不新增拉取记录。
       security:
         - AdminCookie: []
           Csrf: []
@@ -401,20 +491,17 @@ paths:
                   additionalProperties: false
                   required: [kind, format, targets]
                   properties:
-                    kind: {type: string, enum: [status]}
-                    format: {type: string, enum: [txt, csv]}
+                    kind: {type: string, enum: [api]}
+                    format: {type: string, enum: [pipe, pipe_2fa, txt, csv], description: 'pipe=手机号|接码链接，pipe_2fa=手机号|接码链接|2FA，txt=纯链接，csv=表格'}
                     targets: {$ref: '#/components/schemas/Targets'}
-            example:
-              kind: accounts
-              format: csv
-              targets: [{id: 12, version: 3}]
+                    markExported: {type: boolean, default: true, description: 导出后是否自动标记为已出库防一号两卖}
+                    exportNote: {type: string, maxLength: 64, nullable: true, description: 可选出库备注或买家单号}
       responses:
         '200':
-          description: 文件下载
+          description: 导出文件下载
           headers:
             Content-Disposition:
               schema: {type: string}
-              example: 'attachment; filename="TeleHub-accounts-1.csv"'
             Cache-Control:
               schema: {type: string, enum: [no-store]}
           content:
@@ -427,135 +514,314 @@ paths:
                 type: array
                 items: {$ref: '#/components/schemas/AccountExportRow'}
         '409': {$ref: '#/components/responses/Error'}
-        '403': {$ref: '#/components/responses/Error'}
-        '429': {$ref: '#/components/responses/RateLimited'}
-        '503': {$ref: '#/components/responses/Error'}
         default: {$ref: '#/components/responses/Error'}
-  /api/v1/accounts/{guid}/notification-status:
-    post:
-      operationId: checkNotificationStatus
-      tags: [通知]
-      summary: 显式查询单个授权账号的脱敏通知状态
+
+  /api/v1/code/{guid}:
+    get:
+      operationId: pullTelegramCode
+      tags: [接码]
+      summary: 买家通过 GUID 获取最新 Telegram 验证码与 2FA
       description: |
-        每个账号独立计次。缓存仅保存脱敏时间摘要，缓存命中计次，合法幂等重放不重复计次。
-        只返回状态和最近通知时间。外部访问默认关闭，启用后须有单独授权和目标账号权限。
-        校验当前 GUID 和来源授权后，再按调用主体和 Idempotency-Key 去重。
-        请求 ID 已被其他有效或历史 GUID 使用时返回 409，已撤销的请求路径始终返回 404。
-      security:
-        - AdminCookie: []
-          Csrf: []
-        - StatusBearer: []
+        对外接码 JSON 接口，无需登录管理后台。
+        先校验 GUID 有效性、链接启用状态、过期时间、最大成功次数与死号熔断状态；
+        再按单号互斥锁与短期缓存策略，经达可云同国住宅 SOCKS5 代理并携带原设备指纹连接 TG，
+        仅从官方 777000 对话按多语言登录码模板提取最新 5–6 位或 Web 登录验证码。
+        遇到 509 节点过期自动加锁换同国新节点重试；严禁回退本机直连。
+      security: []
       parameters:
         - name: guid
           in: path
           required: true
           schema: {$ref: '#/components/schemas/Guid'}
-        - name: Idempotency-Key
-          in: header
-          required: true
-          description: 一次用户操作一个随机 UUID，重试复用。不得用账号 GUID 代替。
-          schema: {type: string, format: uuid}
+        - name: afterMessageId
+          in: query
+          required: false
+          description: 可选，仅返回消息编号大于此值的新验证码，避免重复读到已知旧码
+          schema: {type: integer, minimum: 1}
+        - name: waitSeconds
+          in: query
+          required: false
+          description: 可选长轮询等待秒数（0-15，默认 0 立即返回）；暂无新码时在同一条 TG 连接内静默等待新码到达，受全链路 30 秒超时预算约束
+          schema: {type: integer, minimum: 0, maximum: 15, default: 0}
       responses:
         '200':
-          description: 查询成功。没有通知时最近通知时间为 null
+          description: 取码结果（已收到验证码或暂无新验证码）
           headers:
             Cache-Control:
               schema: {type: string, enum: [no-store]}
           content:
             application/json:
-              schema:
-                type: object
-                additionalProperties: false
-                required: [guid, status, lastNotificationAt]
-                properties:
-                  guid: {$ref: '#/components/schemas/Guid'}
-                  status: {type: string, enum: [success]}
-                  lastNotificationAt: {$ref: '#/components/schemas/OptionalTimestamp'}
-              example:
-                guid: 1d99bc60-9575-4bf1-8304-9c99ba2482c6
-                status: success
-                lastNotificationAt: null
+              schema: {$ref: '#/components/schemas/CodePullResponse'}
+        '403':
+          description: 接码链接已停用或已达最大取码次数
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '404':
+          description: GUID 不存在或已重置作废
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '410':
+          description: 接码链接已过期或账号已失效/被踢下线（已熔断）
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503':
+          description: 达可云代理不可用（已拦截，未回退直连）或 Telegram 连接失败
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+
+  /{prefix}/{guid}/GetCode:
+    get:
+      operationId: buyerGetCodeAlias
+      tags: [接码]
+      summary: 买家取码 JSON 接口别名（兼容 /{prefix}/{guid}/GetCode，行为同 /api/v1/code/{guid}）
+      security: []
+      parameters:
+        - name: prefix
+          in: path
+          required: true
+          description: 系统设置中的链接路径前缀（默认 ly）
+          schema: {type: string, pattern: '^[a-zA-Z0-9_-]{1,24}$'}
+        - name: guid
+          in: path
+          required: true
+          schema: {$ref: '#/components/schemas/Guid'}
+        - name: afterMessageId
+          in: query
+          required: false
+          schema: {type: integer, minimum: 1}
+        - name: waitSeconds
+          in: query
+          required: false
+          schema: {type: integer, minimum: 0, maximum: 15, default: 0}
+      responses:
+        '200':
+          description: 取码结果
+          headers:
+            Cache-Control:
+              schema: {type: string, enum: [no-store]}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CodePullResponse'}
+        '403': {$ref: '#/components/responses/Error'}
         '404': {$ref: '#/components/responses/Error'}
-        '409': {$ref: '#/components/responses/Error'}
+        '410': {$ref: '#/components/responses/Error'}
         '429': {$ref: '#/components/responses/RateLimited'}
         '503': {$ref: '#/components/responses/Error'}
-        '504': {$ref: '#/components/responses/Error'}
-        '403': {$ref: '#/components/responses/Error'}
-        default: {$ref: '#/components/responses/Error'}
+
+  /{prefix}/{guid}/GetHTML:
+    get:
+      operationId: buyerGetHtmlPage
+      tags: [接码]
+      summary: 买家极简接码网页（兼容 /{prefix}/{guid}/GetHTML，如 /ly/{guid}/GetHTML）
+      description: 浏览器打开展示纯数字手机号、最新验证码、2fa 密码与一键复制/刷新按钮；Accept 为 JSON 时同 /api/v1/code/{guid}。
+      security: []
+      parameters:
+        - name: prefix
+          in: path
+          required: true
+          description: 系统设置中的链接路径前缀（默认 ly）
+          schema: {type: string, pattern: '^[a-zA-Z0-9_-]{1,24}$'}
+        - name: guid
+          in: path
+          required: true
+          schema: {$ref: '#/components/schemas/Guid'}
+        - name: auto
+          in: query
+          required: false
+          description: 设为 1 时即使在按需模式下也服务端直接拉取最新验证码并渲染进 HTML
+          schema: {type: integer, enum: [0, 1], default: 0}
+        - name: afterMessageId
+          in: query
+          required: false
+          description: 可选，仅返回消息编号大于此值的新验证码，避免重复读到已知旧码
+          schema: {type: integer, minimum: 1}
+        - name: waitSeconds
+          in: query
+          required: false
+          description: 可选长轮询等待秒数（0-15，默认 0 立即返回）；暂无新码时在同一条 TG 连接内静默等待新码到达，受全链路 30 秒超时预算约束
+          schema: {type: integer, minimum: 0, maximum: 15, default: 0}
+      responses:
+        '200':
+          description: 极简接码 HTML 页面或 JSON 数据（防收录、防 Referrer 泄露）
+          headers:
+            X-Robots-Tag:
+              schema: {type: string, enum: ['noindex, nofollow']}
+            Referrer-Policy:
+              schema: {type: string, enum: [no-referrer]}
+            Cache-Control:
+              schema: {type: string, enum: [no-store]}
+          content:
+            text/html:
+              schema: {type: string}
+            application/json:
+              schema: {$ref: '#/components/schemas/CodePullResponse'}
+        '404': {$ref: '#/components/responses/Error'}
+
   /api/pull-records:
     get:
       operationId: listPullRecords
-      tags: [通知]
-      summary: 查询按时间和 ID 倒序的拉取记录
+      tags: [接码]
+      summary: 分页查询拉取与查号记录
       parameters:
         - {$ref: '#/components/parameters/Page'}
         - {$ref: '#/components/parameters/PageSize'}
         - {$ref: '#/components/parameters/Search'}
         - in: query
           name: minutes
-          description: 0 表示全部，其他值是距今的分钟数
           schema: {type: integer, enum: [0, 15, 60, 1440, 10080], default: 0}
         - in: query
           name: result
-          schema: {type: string, enum: [success, error]}
+          schema: {type: string, enum: [success, no_code, error]}
+        - in: query
+          name: actionType
+          schema: {type: string, enum: [code_pull, pre_export_check]}
       responses:
         '200':
-          description: 历史编号即使失效也保留
+          description: 拉取记录分页列表
           content:
             application/json:
               schema:
                 allOf:
                   - {$ref: '#/components/schemas/PageInfo'}
                   - type: object
-                    required: [items]
+                    required: [summary, items]
                     properties:
+                      summary:
+                        type: object
+                        required: [total, success, noCode, error]
+                        properties:
+                          total: {type: integer, minimum: 0}
+                          success: {type: integer, minimum: 0}
+                          noCode: {type: integer, minimum: 0}
+                          error: {type: integer, minimum: 0}
                       items:
                         type: array
                         items: {$ref: '#/components/schemas/PullRecord'}
         default: {$ref: '#/components/responses/Error'}
-  /api/proxies:
+
+  /api/pull-records/export:
     get:
-      operationId: listProxies
-      tags: [代理]
-      summary: 查询代理清单，前端按 enabled 统计数量
+      operationId: exportPullRecordsCsv
+      tags: [接码]
+      summary: 导出当前筛选范围的拉取记录为 CSV（供售后对账举证）
+      parameters:
+        - {$ref: '#/components/parameters/Search'}
+        - in: query
+          name: minutes
+          schema: {type: integer, enum: [0, 15, 60, 1440, 10080], default: 0}
+        - in: query
+          name: result
+          schema: {type: string, enum: [success, no_code, error]}
+        - in: query
+          name: actionType
+          schema: {type: string, enum: [code_pull, pre_export_check]}
       responses:
         '200':
-          description: 仅包含管理元数据
+          description: CSV 附件下载
+          headers:
+            Content-Disposition:
+              schema: {type: string}
+            Cache-Control:
+              schema: {type: string, enum: [no-store]}
+          content:
+            text/csv:
+              schema: {type: string, format: binary}
+        default: {$ref: '#/components/responses/Error'}
+
+  /api/proxies/duckip:
+    get:
+      operationId: getDuckIpSettings
+      tags: [代理]
+      summary: 读取达可云（DuckIP）代理通道配置
+      responses:
+        '200':
+          description: 达可云配置（appKey 仅返回脱敏掩码与是否已配置标记）
           content:
             application/json:
-              schema:
-                type: array
-                items: {$ref: '#/components/schemas/Proxy'}
+              schema: {$ref: '#/components/schemas/DuckIpSettingsView'}
         default: {$ref: '#/components/responses/Error'}
-    post:
-      operationId: createProxy
+    put:
+      operationId: updateDuckIpSettings
       tags: [代理]
-      summary: 新建停用的代理清单条目
+      summary: 保存达可云代理通道配置
       security:
         - AdminCookie: []
           Csrf: []
       requestBody:
         required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DuckIpSettingsUpdate'}
+      responses:
+        '200':
+          description: 已保存的达可云配置
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DuckIpSettingsView'}
+        '400': {$ref: '#/components/responses/Error'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /api/proxies/duckip/test:
+    post:
+      operationId: testDuckIpExtract
+      tags: [代理]
+      summary: 一键测试达可云提取与真实出口国家核验
+      description: 按当前配置提取 1 个 SOCKS5 节点并探测出口 IP 与国家，失败时透出达可云原始报错（白名单、余额等）。
+      security:
+        - AdminCookie: []
+          Csrf: []
+      requestBody:
+        required: false
         content:
           application/json:
             schema:
               type: object
-              additionalProperties: false
-              required: [name, protocol]
               properties:
-                name: {type: string, minLength: 1, maxLength: 20}
-                protocol: {$ref: '#/components/schemas/Protocol'}
+                countryCode:
+                  type: string
+                  description: 测试用的两位大写国家代码，默认 US
+                  example: US
       responses:
-        '201': {$ref: '#/components/responses/ProxySaved'}
-        '409': {$ref: '#/components/responses/Error'}
+        '200':
+          description: 测试结果
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, targetCountry, durationMs]
+                properties:
+                  ok: {type: boolean}
+                  targetCountry: {type: string}
+                  proxyNode: {type: string, nullable: true, example: 1.2.3.4:10800}
+                  exitIp: {type: string, nullable: true}
+                  exitCountry: {type: string, nullable: true}
+                  durationMs: {type: integer, minimum: 0}
+                  errorDetail: {type: string, nullable: true}
         default: {$ref: '#/components/responses/Error'}
-  /api/proxies/{id}:
-    put:
-      operationId: updateProxy
+
+  /api/proxies/static:
+    get:
+      operationId: listStaticProxies
       tags: [代理]
-      summary: 修改代理清单的名称、类型或启用状态
-      parameters:
-        - {$ref: '#/components/parameters/Id'}
+      summary: 获取可选自定义静态代理列表
+      responses:
+        '200':
+          description: 静态代理清单
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/StaticProxy'}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: createStaticProxy
+      tags: [代理]
+      summary: 新增静态代理条目
       security:
         - AdminCookie: []
           Csrf: []
@@ -563,26 +829,66 @@ paths:
         required: true
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ProxyUpdate'}
+            schema: {$ref: '#/components/schemas/StaticProxyUpsert'}
       responses:
-        '200': {$ref: '#/components/responses/ProxySaved'}
+        '201':
+          description: 已创建
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/StaticProxy'}
+        '400': {$ref: '#/components/responses/Error'}
         '409': {$ref: '#/components/responses/Error'}
         default: {$ref: '#/components/responses/Error'}
+
+  /api/proxies/static/{id}:
+    put:
+      operationId: updateStaticProxy
+      tags: [代理]
+      summary: 编辑或启停静态代理
+      security:
+        - AdminCookie: []
+          Csrf: []
+      parameters:
+        - {$ref: '#/components/parameters/Id'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/StaticProxyUpsert'}
+      responses:
+        '200':
+          description: 已更新
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/StaticProxy'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: deleteStaticProxy
+      tags: [代理]
+      summary: 删除静态代理（解除账号绑定后回退至达可云通道）
+      security:
+        - AdminCookie: []
+          Csrf: []
+      parameters:
+        - {$ref: '#/components/parameters/Id'}
+      responses:
+        '204':
+          description: 已删除
+        '404': {$ref: '#/components/responses/Error'}
+        default: {$ref: '#/components/responses/Error'}
+
 components:
   securitySchemes:
     AdminCookie:
       type: apiKey
       in: cookie
-      name: TeleHub.Admin
+      name: telehub_admin
     Csrf:
       type: apiKey
       in: header
       name: X-CSRF-TOKEN
-    StatusBearer:
-      type: http
-      scheme: bearer
-      bearerFormat: JWT
-      description: 仅限状态读取，必须同时验证授权账号范围，不接受 URL 凭据
   parameters:
     Id:
       in: path
@@ -600,69 +906,33 @@ components:
     Search:
       in: query
       name: q
-      description: 名称、已脱敏号码或 GUID。缩写搜索只用于列表。
+      description: 账号名称、手机号、国家代码、GUID 或出库备注（买家/订单号）
       schema: {type: string, maxLength: 100}
   responses:
-    LimitSettings:
-      description: 当前生效的完整策略和版本
-      headers:
-        Cache-Control:
-          schema: {type: string, enum: [no-store]}
-      content:
-        application/json:
-          schema: {$ref: '#/components/schemas/LimitSettings'}
     RateLimited:
-      description: 业务限额已达到，未生成文件、未写拉取记录且不增加用量
+      description: 达到单号取码频率限制，未连接 Telegram 且未提取代理
       headers:
         Retry-After:
           required: true
-          description: 满足全部限制所需的最短等待秒数，向上取整
           schema: {type: integer, minimum: 1}
         Cache-Control:
           schema: {type: string, enum: [no-store]}
       content:
         application/problem+json:
           schema: {$ref: '#/components/schemas/Problem'}
-          example:
-            status: 429
-            title: 请求间隔过短
-            code: MIN_INTERVAL
-            traceId: demo-trace
     Error:
-      description: 请求无效、身份校验失败、权限不足、目标失效、冲突、限流或服务不可用
+      description: 业务或系统错误
       content:
         application/problem+json:
           schema: {$ref: '#/components/schemas/Problem'}
-    ProxySaved:
-      description: 已保存的代理条目
-      content:
-        application/json:
-          schema: {$ref: '#/components/schemas/Proxy'}
   schemas:
-    LimitSettings:
-      type: object
-      additionalProperties: false
-      required: [version, statusQuery, fileDownload]
-      properties:
-        version: {$ref: '#/components/schemas/Version'}
-        statusQuery: {$ref: '#/components/schemas/LimitPolicy'}
-        fileDownload: {$ref: '#/components/schemas/LimitPolicy'}
-    LimitPolicy:
-      type: object
-      additionalProperties: false
-      required: [enabled, minIntervalSeconds, perMinute, dailyLimit, cacheSeconds]
-      properties:
-        enabled: {type: boolean, description: 关闭后拒绝新请求}
-        minIntervalSeconds: {type: integer, minimum: 1, maximum: 3600}
-        perMinute: {type: integer, minimum: 1, maximum: 60, description: 滚动 60 秒内获准请求数上限}
-        dailyLimit: {type: integer, minimum: 1, maximum: 10000, description: UTC 自然日上限}
-        cacheSeconds: {type: integer, minimum: 0, maximum: 300, description: 绝对有效期，0 仅关闭缓存}
-    Id: {type: integer, format: int64, minimum: 1, maximum: 9007199254740991}
+    Id: {type: integer, format: int64, minimum: 1}
     Version: {type: integer, minimum: 1}
-    Guid: {type: string, format: uuid, pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'}
+    Guid: {type: string, format: uuid}
     OptionalTimestamp: {type: string, format: date-time, nullable: true}
-    Status: {type: string, enum: [idle, success, error]}
-    Protocol: {type: string, enum: [HTTP, SOCKS5]}
+    AccountStatus: {type: string, enum: [idle, ready, cooldown, invalid, archived]}
+    StockState: {type: string, enum: [in_stock, exported]}
+    Protocol: {type: string, enum: [SOCKS5, HTTP]}
     Group:
       type: object
       required: [id, name]
@@ -674,14 +944,12 @@ components:
       required: [total, page, pageSize]
       properties:
         total: {type: integer, minimum: 0}
-        page: {type: integer, minimum: 1, description: 实际页码。越界返回末页，空结果返回第一页。}
+        page: {type: integer, minimum: 1}
         pageSize: {type: integer, enum: [8, 16, 32]}
     Targets:
       type: array
       minItems: 1
       maxItems: 2000
-      uniqueItems: true
-      description: 额外校验 id 唯一，即便 version 不同也不得重复
       items:
         type: object
         additionalProperties: false
@@ -689,71 +957,223 @@ components:
         properties:
           id: {$ref: '#/components/schemas/Id'}
           version: {$ref: '#/components/schemas/Version'}
-    Account:
+    SystemSettings:
+      type: object
+      required: [version, publicApiEnabled, publicBaseUrl, linkPrefix, htmlFetchMode, trustProxyHeaders, defaultApiId, hasDefaultApiHash, minIntervalSeconds, perMinute, dailyLimit, cacheSeconds, maxCodeAgeSeconds, checkConcurrency, recordRetentionDays]
+      properties:
+        version: {$ref: '#/components/schemas/Version'}
+        publicApiEnabled: {type: boolean, description: 全局对外接码总开关；关闭后外部取码接口统一返回 503 维护中}
+        publicBaseUrl: {type: string, description: 主对外接码域名}
+        backupBaseUrl: {type: string, nullable: true, description: 备用对外接码域名（主域名被标红时切换）}
+        linkPrefix: {type: string, default: ly, pattern: '^[a-zA-Z0-9_-]{1,24}$', description: 接码链接路径前缀，如 ly 对应 /ly/{guid}/GetHTML}
+        htmlFetchMode: {type: string, enum: [on_click, ssr_direct], description: 'on_click=首屏0代理点按钮取码（脚本或auto=1自动直出）；ssr_direct=打开即服务端直出验证码'}
+        trustProxyHeaders: {type: string, enum: [none, nginx, cloudflare], description: 反代真实客户端 IP 提取模式，避免套反代后误封全部买家}
+        defaultApiId: {type: integer, nullable: true}
+        hasDefaultApiHash: {type: boolean}
+        minIntervalSeconds: {type: integer, minimum: 1, maximum: 3600}
+        perMinute: {type: integer, minimum: 1, maximum: 60}
+        dailyLimit: {type: integer, minimum: 1, maximum: 10000}
+        cacheSeconds: {type: integer, minimum: 0, maximum: 300}
+        maxCodeAgeSeconds: {type: integer, minimum: 30, maximum: 3600, description: 仅将该秒数内收到的官方登录码视为有效新码}
+        checkConcurrency: {type: integer, minimum: 1, maximum: 10, description: 批量出库前查号的最大并发数}
+        recordRetentionDays: {type: integer, minimum: 7, maximum: 180, description: 拉取记录保留天数}
+    SystemSettingsUpdate:
       type: object
       additionalProperties: false
-      required: [id, version, guid, name, maskedPhone, group, status, lastPulledAt]
+      required: [version, publicApiEnabled, publicBaseUrl, linkPrefix, htmlFetchMode, trustProxyHeaders, minIntervalSeconds, perMinute, dailyLimit, cacheSeconds, maxCodeAgeSeconds, checkConcurrency, recordRetentionDays]
+      properties:
+        version: {$ref: '#/components/schemas/Version'}
+        publicApiEnabled: {type: boolean}
+        publicBaseUrl: {type: string}
+        backupBaseUrl: {type: string, nullable: true}
+        linkPrefix: {type: string, pattern: '^[a-zA-Z0-9_-]{1,24}$'}
+        htmlFetchMode: {type: string, enum: [on_click, ssr_direct]}
+        trustProxyHeaders: {type: string, enum: [none, nginx, cloudflare]}
+        defaultApiId: {type: integer, nullable: true}
+        defaultApiHash: {type: string, writeOnly: true, nullable: true, description: 留空则保持原值不变}
+        minIntervalSeconds: {type: integer, minimum: 1, maximum: 3600}
+        perMinute: {type: integer, minimum: 1, maximum: 60}
+        dailyLimit: {type: integer, minimum: 1, maximum: 10000}
+        cacheSeconds: {type: integer, minimum: 0, maximum: 300}
+        maxCodeAgeSeconds: {type: integer, minimum: 30, maximum: 3600}
+        checkConcurrency: {type: integer, minimum: 1, maximum: 10}
+        recordRetentionDays: {type: integer, minimum: 7, maximum: 180}
+    Account:
+      type: object
+      required: [id, version, guid, name, maskedPhone, countryCode, hasTwoFa, group, status, stockState, linkEnabled, successPullCount, lastPulledAt]
       properties:
         id: {$ref: '#/components/schemas/Id'}
         version: {$ref: '#/components/schemas/Version'}
         guid: {$ref: '#/components/schemas/Guid'}
         name: {type: string}
-        maskedPhone: {type: string, nullable: true}
+        maskedPhone: {type: string}
+        countryCode: {type: string, example: CO}
+        hasTwoFa: {type: boolean}
         group: {$ref: '#/components/schemas/Group'}
-        status: {$ref: '#/components/schemas/Status'}
+        staticProxyId: {type: integer, nullable: true}
+        status: {$ref: '#/components/schemas/AccountStatus'}
+        cooldownUntil: {$ref: '#/components/schemas/OptionalTimestamp'}
+        stockState: {$ref: '#/components/schemas/StockState'}
+        exportedAt: {$ref: '#/components/schemas/OptionalTimestamp'}
+        exportNote: {type: string, nullable: true}
+        linkEnabled: {type: boolean}
+        maxSuccessPulls: {type: integer, nullable: true}
+        successPullCount: {type: integer, minimum: 0}
+        linkExpiresAt: {$ref: '#/components/schemas/OptionalTimestamp'}
+        lastCode: {type: string, nullable: true}
         lastPulledAt: {$ref: '#/components/schemas/OptionalTimestamp'}
+    AccountDetail:
+      allOf:
+        - {$ref: '#/components/schemas/Account'}
+        - type: object
+          required: [phone, twoFactorPassword, codeUrl, apiUrl]
+          properties:
+            phone: {type: string, description: 完整国际格式手机号}
+            twoFactorPassword: {type: string, nullable: true}
+            codeUrl: {type: string, description: 买家极简接码页链接}
+            apiUrl: {type: string, description: 买家 JSON 接码接口链接}
+            deviceSummary: {type: string, nullable: true, description: 原设备指纹摘要（如型号与系统版本）}
+    AccountUpdate:
+      type: object
+      additionalProperties: false
+      required: [version]
+      properties:
+        version: {$ref: '#/components/schemas/Version'}
+        name: {type: string, minLength: 1, maxLength: 64}
+        countryCode: {type: string, pattern: '^[A-Z]{2}$'}
+        twoFactorPassword: {type: string, nullable: true, maxLength: 128}
+        staticProxyId: {type: integer, nullable: true}
+        linkEnabled: {type: boolean}
+        maxSuccessPulls: {type: integer, minimum: 1, nullable: true}
+        linkExpiresAt: {$ref: '#/components/schemas/OptionalTimestamp'}
     AccountExportRow:
       type: object
-      additionalProperties: false
-      required: [name, guid, group, status, lastPulledAt]
+      required: [name, phone, twoFactorPassword, countryCode, guid, group, status, lastPulledAt]
       properties:
         name: {type: string}
+        phone: {type: string}
+        twoFactorPassword: {type: string, nullable: true}
+        countryCode: {type: string}
         guid: {$ref: '#/components/schemas/Guid'}
         group: {type: string}
-        status: {type: string, enum: [未拉取, 拉取成功, 拉取失败]}
+        status: {type: string, enum: [未检测, 可接码, 已失效]}
         lastPulledAt: {$ref: '#/components/schemas/OptionalTimestamp'}
+    PreExportCheckItem:
+      type: object
+      required: [id, version, guid, name, exportable, status, checkedAt]
+      properties:
+        id: {$ref: '#/components/schemas/Id'}
+        version: {$ref: '#/components/schemas/Version'}
+        guid: {$ref: '#/components/schemas/Guid'}
+        name: {type: string}
+        exportable: {type: boolean, description: 'true=正常可出库，false=异常不可出库'}
+        status: {type: string, enum: [ready, invalid]}
+        reason: {type: string, nullable: true}
+        checkedAt: {type: string, format: date-time}
+    CodePullResponse:
+      type: object
+      required: [guid, status, phone, code, twoFactorPassword, receivedAt, ageSeconds, cacheHit]
+      properties:
+        guid: {$ref: '#/components/schemas/Guid'}
+        status: {type: string, enum: [ready, no_code]}
+        codeType: {type: string, enum: [app_login_code, web_login_code], nullable: true}
+        phone: {type: string}
+        code: {type: string, nullable: true, description: 最新 Telegram 官方登录验证码（兼容客户端 5-6 位及 Web 登录码）}
+        twoFactorPassword: {type: string, nullable: true}
+        messageId: {type: integer, nullable: true}
+        receivedAt: {$ref: '#/components/schemas/OptionalTimestamp'}
+        ageSeconds: {type: integer, nullable: true, minimum: 0, description: 验证码发出距今秒数}
+        recentCodes:
+          type: array
+          maxItems: 3
+          description: 有效时间窗内最近最多 3 条官方登录码，防止买家连发两次码时混淆新旧
+          items:
+            type: object
+            required: [code, receivedAt, ageSeconds]
+            properties:
+              code: {type: string}
+              receivedAt: {type: string, format: date-time}
+              ageSeconds: {type: integer, minimum: 0}
+        cacheHit: {type: boolean}
+        remainingPulls: {type: integer, nullable: true, minimum: 0}
+        linkExpiresAt: {$ref: '#/components/schemas/OptionalTimestamp'}
     PullRecord:
       type: object
-      additionalProperties: false
-      required: [id, guid, guidActive, name, maskedPhone, result, checkedAt, cacheHit, errorCode]
+      required: [id, guid, guidActive, accountName, actionType, result, callerIp, cacheHit, durationMs, checkedAt]
       properties:
         id: {$ref: '#/components/schemas/Id'}
         guid: {$ref: '#/components/schemas/Guid'}
         guidActive: {type: boolean}
-        name: {type: string}
+        accountName: {type: string}
         maskedPhone: {type: string, nullable: true}
-        result: {type: string, enum: [success, error]}
-        checkedAt: {type: string, format: date-time}
-        cacheHit: {type: boolean, description: 此次查询是否复用了脱敏时间摘要}
+        actionType: {type: string, enum: [code_pull, pre_export_check]}
+        result: {type: string, enum: [success, no_code, error]}
+        codeValue: {type: string, nullable: true}
         errorCode: {type: string, nullable: true}
-    ProxyUpdate:
+        errorDetail: {type: string, nullable: true}
+        callerIp: {type: string}
+        proxyExitIp: {type: string, nullable: true}
+        proxyCountry: {type: string, nullable: true}
+        cacheHit: {type: boolean}
+        durationMs: {type: integer, minimum: 0}
+        checkedAt: {type: string, format: date-time}
+    DuckIpSettingsView:
+      type: object
+      required: [apiBase, hasAppKey, maskedAppKey, countryCode, rotationMode, lifeMinutes, productType, serverPublicIp, circuitOpen]
+      properties:
+        apiBase: {type: string, example: http://api.duckip.com/web_v1/ip/get-ip-v3}
+        hasAppKey: {type: boolean}
+        maskedAppKey: {type: string}
+        countryCode: {type: string, description: AUTO 或两位大写国家代码, example: AUTO}
+        rotationMode: {type: string, enum: [PerAccount, OnFailure]}
+        lifeMinutes: {type: integer, minimum: 5, maximum: 1440}
+        productType: {type: integer, minimum: 1}
+        serverPublicIp: {type: string, nullable: true, description: 当前服务器公网 IP，便于复制添加到达可云白名单}
+        circuitOpen: {type: boolean, description: 连续命中账号级故障时是否处于全局熔断保护}
+        circuitReason: {type: string, nullable: true}
+    DuckIpSettingsUpdate:
       type: object
       additionalProperties: false
-      required: [version, name, protocol, enabled]
+      required: [apiBase, countryCode, rotationMode, lifeMinutes, productType]
+      properties:
+        apiBase: {type: string, format: uri}
+        appKey: {type: string, writeOnly: true, nullable: true, description: 留空则保持原已保存的密钥}
+        countryCode: {type: string, pattern: '^(AUTO|[A-Z]{2})$'}
+        rotationMode: {type: string, enum: [PerAccount, OnFailure]}
+        lifeMinutes: {type: integer, minimum: 5, maximum: 1440}
+        productType: {type: integer, minimum: 1}
+    StaticProxy:
+      type: object
+      required: [id, version, name, protocol, host, port, hasCredentials, enabled]
+      properties:
+        id: {$ref: '#/components/schemas/Id'}
+        version: {$ref: '#/components/schemas/Version'}
+        name: {type: string}
+        protocol: {$ref: '#/components/schemas/Protocol'}
+        host: {type: string}
+        port: {type: integer, minimum: 1, maximum: 65535}
+        username: {type: string, nullable: true}
+        hasCredentials: {type: boolean}
+        enabled: {type: boolean}
+    StaticProxyUpsert:
+      type: object
+      additionalProperties: false
+      required: [name, protocol, host, port, enabled]
       properties:
         version: {$ref: '#/components/schemas/Version'}
-        name: {type: string, minLength: 1, maxLength: 20}
+        name: {type: string, minLength: 1, maxLength: 32}
         protocol: {$ref: '#/components/schemas/Protocol'}
+        host: {type: string, minLength: 1, maxLength: 255}
+        port: {type: integer, minimum: 1, maximum: 65535}
+        username: {type: string, nullable: true, maxLength: 128}
+        password: {type: string, writeOnly: true, nullable: true, maxLength: 128}
         enabled: {type: boolean}
-    Proxy:
-      allOf:
-        - type: object
-          required: [id]
-          properties:
-            id: {$ref: '#/components/schemas/Id'}
-        - type: object
-          required: [version, name, protocol, enabled]
-          properties:
-            version: {$ref: '#/components/schemas/Version'}
-            name: {type: string}
-            protocol: {$ref: '#/components/schemas/Protocol'}
-            enabled: {type: boolean}
     Problem:
       type: object
       required: [status, title, code, traceId]
       properties:
         status: {type: integer, minimum: 400, maximum: 599}
         title: {type: string}
+        detail: {type: string, nullable: true}
         code: {type: string}
         traceId: {type: string}
-        row: {type: integer, minimum: 1, description: 导入错误行号}
