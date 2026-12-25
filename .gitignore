@@ -1,0 +1,16 @@
+# 本地持久数据与私密会话（严禁提交到仓库）
+data/
+*.session
+*.session-journal
+*.db
+*.db-wal
+*.db-shm
+.env
+.env.*
+
+# Python 运行环境与缓存
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
