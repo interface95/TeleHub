@@ -1,16 +1,25 @@
-# 本地持久数据与私密会话（严禁提交到仓库）
-data/
+# .NET build artifacts
+bin/
+obj/
+*.user
+*.suo
+.vs/
+TestResults/
+
+# Runtime data & secrets (NEVER commit)
+/data/
+/TeleHub.Web/data/
+**/bin/**/data/
+*.db
+*.db-shm
+*.db-wal
 *.session
 *.session-journal
-*.db
-*.db-wal
-*.db-shm
+*.key
 .env
 .env.*
+appsettings.Production.json
 
-# Python 运行环境与缓存
-.venv/
-venv/
-__pycache__/
-*.pyc
-.pytest_cache/
+# OS & editor
+.DS_Store
+Thumbs.db

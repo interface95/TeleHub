@@ -3,11 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'">
   <title>TeleHub · 账号管理</title>
-  <link rel="stylesheet" href="preview.css?v=20261228e">
-  <script src="demo-limits.js" defer></script>
-  <script src="preview.js?v=20261228e" defer></script>
+  <link rel="stylesheet" href="preview.css?v=20261228f">
+  <script src="app.js?v=20261228f" defer></script>
 </head>
 <body>
   <svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -42,6 +41,16 @@
     <symbol id="icon-menu" viewBox="0 0 24 24"><path d="M3 5h18M3 12h18M3 19h18"/></symbol>
     <symbol id="icon-plus" viewBox="0 0 24 24"><path d="M4 12h16M12 4v16"/></symbol>
   </svg>
+  <div id="auth-gate" hidden>
+    <form class="auth-card" id="auth-form">
+      <h2 id="auth-title">管理员登录 · TeleHub</h2>
+      <p id="auth-desc">请输入管理员密码进入接码工作台。</p>
+      <input id="auth-password" class="box" type="password" autocomplete="current-password" placeholder="请输入管理员密码" required minlength="1">
+      <input id="auth-password-confirm" class="box" type="password" autocomplete="new-password" placeholder="请再次输入密码（至少 12 位）" hidden>
+      <div class="auth-err" id="auth-err" role="alert"></div>
+      <button type="submit" class="primary" id="auth-submit">登录</button>
+    </form>
+  </div>
   <div id="shade" hidden></div>
   <aside id="sidebar" aria-label="管理菜单">
     <div class="brand"><svg aria-hidden="true"><use href="#icon-plane"/></svg><span>TeleHub</span></div>
@@ -60,7 +69,7 @@
     <div class="topbar">
       <button id="drawer" aria-label="打开菜单" aria-controls="sidebar" aria-expanded="false"><svg><use href="#icon-menu"/></svg></button>
       <div class="workspace"><svg aria-hidden="true"><use href="#icon-plane"/></svg>Telegram 接码平台</div>
-      <div class="strip" title="按需连接 777000 读取登录验证码，默认走达可云同国代理"><strong>演示原型</strong><span>达可云接码</span></div>
+      <div class="strip" title="按需连接 777000 读取登录验证码，默认走达可云同国代理"><strong id="env-mode">生产服务</strong><span>达可云接码</span></div>
       <button id="quick-search" title="搜索账号" aria-label="搜索账号"><svg><use href="#icon-search"/></svg><kbd>⌘K</kbd></button>
       <div class="theme-picker">
         <button id="switch-theme" aria-expanded="false" aria-controls="theme-options" aria-label="切换主题" title="切换主题"><svg><use href="#icon-sun"/></svg><svg><use href="#icon-moon"/></svg></button>
@@ -229,6 +238,7 @@
             <select id="record-action" aria-label="筛选操作类型">
               <option value="">全部类型</option>
               <option value="code_pull">买家接码</option>
+              <option value="file_download">文件下载</option>
               <option value="pre_export_check">出库查号</option>
             </select>
           </label>

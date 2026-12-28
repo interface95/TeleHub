@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="vendor/WTelegramClient/src/WTelegramClient.csproj" />
+  <Project Path="TeleHub.Core/TeleHub.Core.csproj" />
+  <Project Path="TeleHub.Web/TeleHub.Web.csproj" />
+  <Project Path="TeleHub.Tests/TeleHub.Tests.csproj" />
+</Solution>

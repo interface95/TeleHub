@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="TeleHub.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="MinimalEndpoints.Abstractions" Version="1.0.2" />
+    <PackageReference Include="MinimalEndpoints.Generator" Version="1.0.2"
+                      OutputItemType="Analyzer"
+                      ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\TeleHub.Core\TeleHub.Core.csproj" />
+  </ItemGroup>
+
+</Project>

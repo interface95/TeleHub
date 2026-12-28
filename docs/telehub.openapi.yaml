@@ -613,6 +613,55 @@ paths:
         '429': {$ref: '#/components/responses/RateLimited'}
         '503': {$ref: '#/components/responses/Error'}
 
+  /{prefix}/{guid}/GetFile:
+    get:
+      operationId: buyerGetFileArchive
+      tags: [接码]
+      summary: 买家下载原始协议包（{phone}.zip，含 {phone}.session + {phone}.json）
+      security: []
+      parameters:
+        - name: prefix
+          in: path
+          required: true
+          schema: {type: string, pattern: '^[a-zA-Z0-9_-]{1,24}$'}
+        - name: guid
+          in: path
+          required: true
+          schema: {$ref: '#/components/schemas/Guid'}
+      responses:
+        '200':
+          description: 原始协议压缩包
+          headers:
+            Cache-Control:
+              schema: {type: string, enum: [no-store]}
+          content:
+            application/zip:
+              schema: {type: string, format: binary}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '410': {$ref: '#/components/responses/Error'}
+
+  /api/v1/code/{guid}/file:
+    get:
+      operationId: downloadSessionArchiveV1
+      tags: [接码]
+      summary: 买家下载原始协议包（JSON 路径别名，同 /{prefix}/{guid}/GetFile）
+      security: []
+      parameters:
+        - name: guid
+          in: path
+          required: true
+          schema: {$ref: '#/components/schemas/Guid'}
+      responses:
+        '200':
+          description: 原始协议压缩包
+          content:
+            application/zip:
+              schema: {type: string, format: binary}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '410': {$ref: '#/components/responses/Error'}
+
   /{prefix}/{guid}/GetHTML:
     get:
       operationId: buyerGetHtmlPage
@@ -679,7 +728,7 @@ paths:
           schema: {type: string, enum: [success, no_code, error]}
         - in: query
           name: actionType
-          schema: {type: string, enum: [code_pull, pre_export_check]}
+          schema: {type: string, enum: [code_pull, file_download, pre_export_check]}
       responses:
         '200':
           description: 拉取记录分页列表
@@ -719,7 +768,7 @@ paths:
           schema: {type: string, enum: [success, no_code, error]}
         - in: query
           name: actionType
-          schema: {type: string, enum: [code_pull, pre_export_check]}
+          schema: {type: string, enum: [code_pull, file_download, pre_export_check]}
       responses:
         '200':
           description: CSV 附件下载
@@ -977,6 +1026,8 @@ components:
         maxCodeAgeSeconds: {type: integer, minimum: 30, maximum: 3600, description: 仅将该秒数内收到的官方登录码视为有效新码}
         checkConcurrency: {type: integer, minimum: 1, maximum: 10, description: 批量出库前查号的最大并发数}
         recordRetentionDays: {type: integer, minimum: 7, maximum: 180, description: 拉取记录保留天数}
+        defaultMaxCodePulls: {type: integer, nullable: true, minimum: 0}
+        defaultMaxFileDownloads: {type: integer, nullable: true, minimum: 0}
     SystemSettingsUpdate:
       type: object
       additionalProperties: false
@@ -998,6 +1049,8 @@ components:
         maxCodeAgeSeconds: {type: integer, minimum: 30, maximum: 3600}
         checkConcurrency: {type: integer, minimum: 1, maximum: 10}
         recordRetentionDays: {type: integer, minimum: 7, maximum: 180}
+        defaultMaxCodePulls: {type: integer, nullable: true, minimum: 0}
+        defaultMaxFileDownloads: {type: integer, nullable: true, minimum: 0}
     Account:
       type: object
       required: [id, version, guid, name, maskedPhone, countryCode, hasTwoFa, group, status, stockState, linkEnabled, successPullCount, lastPulledAt]
@@ -1022,6 +1075,8 @@ components:
         linkExpiresAt: {$ref: '#/components/schemas/OptionalTimestamp'}
         lastCode: {type: string, nullable: true}
         lastPulledAt: {$ref: '#/components/schemas/OptionalTimestamp'}
+        maxFileDownloads: {type: integer, nullable: true, minimum: 0}
+        fileDownloadCount: {type: integer, minimum: 0}
     AccountDetail:
       allOf:
         - {$ref: '#/components/schemas/Account'}
@@ -1097,6 +1152,7 @@ components:
         cacheHit: {type: boolean}
         remainingPulls: {type: integer, nullable: true, minimum: 0}
         linkExpiresAt: {$ref: '#/components/schemas/OptionalTimestamp'}
+        remainingDownloads: {type: integer, nullable: true, minimum: 0}
     PullRecord:
       type: object
       required: [id, guid, guidActive, accountName, actionType, result, callerIp, cacheHit, durationMs, checkedAt]
