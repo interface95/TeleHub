@@ -73,7 +73,7 @@ public static class TeleHubServiceCollectionExtensions
         var authRepo = app.Services.GetRequiredService<AdminAuthRepository>();
         if (!authRepo.IsInitialized())
         {
-            authRepo.InitializePassword(envInitialPassword.Trim());
+            authRepo.InitializePasswordResult(envInitialPassword.Trim());
         }
 
         return app;

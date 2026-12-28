@@ -43,17 +43,6 @@ public sealed class AccountRepository(TeleHubDb db, TimeProvider? timeProvider =
         return Convert.ToInt64(cmd.ExecuteScalar()) > 0;
     }
 
-    public GroupDto CreateGroup(string name)
-    {
-        var result = CreateGroupResult(name);
-        if (result.IsFailure)
-        {
-            throw new TeleHubException(result.Error.StatusCode, result.Error.Code, result.Error.Title, result.Error.Detail);
-        }
-
-        return result.Value;
-    }
-
     public Result<GroupDto, TeleHubError> CreateGroupResult(string name)
     {
         var trimmed = (name ?? "").Trim();
@@ -204,7 +193,7 @@ public sealed class AccountRepository(TeleHubDb db, TimeProvider? timeProvider =
         return (total, counts, items);
     }
 
-    public AccountEntity? GetById(long id)
+    public Maybe<AccountEntity> GetById(long id)
     {
         using var conn = db.OpenConnection();
         ReleaseExpiredCooldowns(conn);
@@ -218,7 +207,7 @@ public sealed class AccountRepository(TeleHubDb db, TimeProvider? timeProvider =
             """;
         cmd.Parameters.AddWithValue("@id", id);
         using var reader = cmd.ExecuteReader();
-        return reader.Read() ? ReadAccount(reader) : null;
+        return reader.Read() ? ReadAccount(reader) : Maybe<AccountEntity>.None;
     }
 
     public (AccountEntity? Account, bool GuidRevoked) GetByGuid(string guid)
@@ -335,28 +324,19 @@ public sealed class AccountRepository(TeleHubDb db, TimeProvider? timeProvider =
         }
 
         tx.Commit();
-        return GetById(accountId)!;
-    }
-
-    public AccountEntity UpdateAccount(long id, AccountUpdateRequest req)
-    {
-        var result = UpdateAccountResult(id, req);
-        if (result.IsFailure)
-        {
-            throw new TeleHubException(result.Error.StatusCode, result.Error.Code, result.Error.Title, result.Error.Detail);
-        }
-
-        return result.Value;
+        return GetById(accountId).Value;
     }
 
     public Result<AccountEntity, TeleHubError> UpdateAccountResult(long id, AccountUpdateRequest req)
     {
-        var existing = GetById(id);
-        if (existing is null)
+        var existingMaybe = GetById(id);
+        if (existingMaybe.HasNoValue)
         {
             return Result.Failure<AccountEntity, TeleHubError>(
                 TeleHubError.NotFound("ACCOUNT_NOT_FOUND", "账号不存在"));
         }
+
+        var existing = existingMaybe.Value;
 
         if (existing.Status == AccountStatus.Archived && req.LinkEnabled == true)
         {
@@ -416,18 +396,7 @@ public sealed class AccountRepository(TeleHubDb db, TimeProvider? timeProvider =
                 TeleHubError.Conflict("VERSION_CONFLICT", "账号已被其他请求修改，请刷新后重试"));
         }
 
-        return Result.Success<AccountEntity, TeleHubError>(GetById(id)!);
-    }
-
-    public IReadOnlyList<AccountEntity> GetByTargets(IReadOnlyList<TargetItem> targets)
-    {
-        var result = GetByTargetsResult(targets);
-        if (result.IsFailure)
-        {
-            throw new TeleHubException(result.Error.StatusCode, result.Error.Code, result.Error.Title, result.Error.Detail);
-        }
-
-        return result.Value;
+        return GetById(id).ToResult(TeleHubError.NotFound("ACCOUNT_NOT_FOUND", "账号不存在"));
     }
 
     public Result<IReadOnlyList<AccountEntity>, TeleHubError> GetByTargetsResult(IReadOnlyList<TargetItem> targets)
@@ -435,12 +404,14 @@ public sealed class AccountRepository(TeleHubDb db, TimeProvider? timeProvider =
         var result = new List<AccountEntity>(targets.Count);
         foreach (var t in targets)
         {
-            var acc = GetById(t.Id);
-            if (acc is null)
+            var accMaybe = GetById(t.Id);
+            if (accMaybe.HasNoValue)
             {
                 return Result.Failure<IReadOnlyList<AccountEntity>, TeleHubError>(
                     TeleHubError.NotFound("ACCOUNT_NOT_FOUND", $"账号 #{t.Id} 不存在"));
             }
+
+            var acc = accMaybe.Value;
 
             if (acc.Version != t.Version)
             {
@@ -547,32 +518,14 @@ public sealed class AccountRepository(TeleHubDb db, TimeProvider? timeProvider =
         tx.Commit();
     }
 
-    public IReadOnlyList<AccountEntity> ExecuteBatch(
-        BatchAccountsRequest req,
-        Action<AccountEntity>? onSessionDestroy = null)
-    {
-        var result = ExecuteBatchResult(req, onSessionDestroy);
-        if (result.IsFailure)
-        {
-            throw new TeleHubException(result.Error.StatusCode, result.Error.Code, result.Error.Title, result.Error.Detail);
-        }
-
-        return result.Value;
-    }
-
     public Result<IReadOnlyList<AccountEntity>, TeleHubError> ExecuteBatchResult(
         BatchAccountsRequest req,
         Action<AccountEntity>? onSessionDestroy = null)
     {
-        var targetsResult = GetByTargetsResult(req.Targets);
-        if (targetsResult.IsFailure)
+        return GetByTargetsResult(req.Targets).Bind(targets =>
         {
-            return Result.Failure<IReadOnlyList<AccountEntity>, TeleHubError>(targetsResult.Error);
-        }
-
-        var targets = targetsResult.Value;
-        var clock = timeProvider ?? TimeProvider.System;
-        var now = clock.GetUtcNow();
+            var clock = timeProvider ?? TimeProvider.System;
+            var now = clock.GetUtcNow();
         var nowIso = now.ToString("O");
 
         using var conn = db.OpenConnection();
@@ -733,13 +686,14 @@ public sealed class AccountRepository(TeleHubDb db, TimeProvider? timeProvider =
         foreach (var id in affectedIds)
         {
             var fresh = GetById(id);
-            if (fresh is not null)
+            if (fresh.HasValue)
             {
-                updated.Add(fresh);
+                updated.Add(fresh.Value);
             }
         }
 
         return Result.Success<IReadOnlyList<AccountEntity>, TeleHubError>(updated);
+        });
     }
 
     public void IncrementFileDownloadCount(long accountId)

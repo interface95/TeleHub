@@ -78,22 +78,9 @@ public sealed class AccountManagementService(
 
     public Result<AccountDetailDto, TeleHubError> GetAccountDetailResult(long id)
     {
-        var acc = accounts.GetById(id);
-        if (acc is null)
-        {
-            return Result.Failure<AccountDetailDto, TeleHubError>(
-                TeleHubError.NotFound("ACCOUNT_NOT_FOUND", "账号不存在"));
-        }
-
-        return Result.Success<AccountDetailDto, TeleHubError>(
-            AccountRepository.ToDetailDto(acc, settingsRepo.GetSystemSettings()));
-    }
-
-    public AccountDetailDto GetAccountDetail(long id)
-    {
-        var acc = accounts.GetById(id)
-            ?? throw new TeleHubException(404, "ACCOUNT_NOT_FOUND", "账号不存在");
-        return AccountRepository.ToDetailDto(acc, settingsRepo.GetSystemSettings());
+        return accounts.GetById(id)
+            .ToResult(TeleHubError.NotFound("ACCOUNT_NOT_FOUND", "账号不存在"))
+            .Map(acc => AccountRepository.ToDetailDto(acc, settingsRepo.GetSystemSettings()));
     }
 
     public async Task<Result<AccountDetailDto, TeleHubError>> UpdateAccountResultAsync(long id, Stream requestBody, CancellationToken ct)
@@ -151,7 +138,7 @@ public sealed class AccountManagementService(
                 TeleHubError.BadRequest("GROUP_NOT_FOUND", "指定的导入分组不存在"));
         }
 
-        if (command.StaticProxyId is { } proxyId && staticProxies.GetById(proxyId) is null)
+        if (command.StaticProxyId is { } proxyId && staticProxies.GetById(proxyId).HasNoValue)
         {
             return Result.Failure<ImportSessionsResponse, TeleHubError>(
                 TeleHubError.BadRequest("PROXY_NOT_FOUND", "指定的静态代理不存在"));
@@ -225,29 +212,27 @@ public sealed class AccountManagementService(
             await TryLogOutArchivedAccountsAsync(targetsResult.Value, ct).ConfigureAwait(false);
         }
 
-        var updatedResult = accounts.ExecuteBatchResult(request, acc =>
-        {
-            storage.DeleteSessionFile(acc.SessionPath, acc.Id);
-            rateLimiter.InvalidateAccountCache(acc.Id);
-        });
-        if (updatedResult.IsFailure)
-        {
-            return Result.Failure<BatchAccountsResponse, TeleHubError>(updatedResult.Error);
-        }
-
-        var updated = updatedResult.Value;
-        foreach (var acc in updated)
-        {
-            rateLimiter.InvalidateAccountCache(acc.Id);
-        }
-
-        var affectedCount = string.Equals(request.Action, "delete", StringComparison.Ordinal)
-            ? request.Targets.Count
-            : updated.Count;
-
-        return Result.Success<BatchAccountsResponse, TeleHubError>(new BatchAccountsResponse(
-            affectedCount,
-            updated.Select(AccountRepository.ToDto).ToList()));
+        return accounts.ExecuteBatchResult(request, acc =>
+            {
+                storage.DeleteSessionFile(acc.SessionPath, acc.Id);
+                rateLimiter.InvalidateAccountCache(acc.Id);
+            })
+            .Tap(updated =>
+            {
+                foreach (var acc in updated)
+                {
+                    rateLimiter.InvalidateAccountCache(acc.Id);
+                }
+            })
+            .Map(updated =>
+            {
+                var affectedCount = string.Equals(request.Action, "delete", StringComparison.Ordinal)
+                    ? request.Targets.Count
+                    : updated.Count;
+                return new BatchAccountsResponse(
+                    affectedCount,
+                    updated.Select(AccountRepository.ToDto).ToList());
+            });
     }
 
     private async Task TryLogOutArchivedAccountsAsync(
@@ -283,7 +268,8 @@ public sealed class AccountManagementService(
         DuckIpSettingsEntity duck,
         CancellationToken ct)
     {
-        if (acc.StaticProxyId is { } spId && staticProxies.GetById(spId) is { Enabled: true } sp)
+        if (acc.StaticProxyId is { } spId
+            && staticProxies.GetById(spId) is { HasValue: true, Value: { Enabled: true } sp })
         {
             return new ProxyEndpoint(sp.Protocol, sp.Host, sp.Port, sp.Username, sp.Password);
         }
@@ -293,8 +279,13 @@ public sealed class AccountManagementService(
             return null;
         }
 
-        var country = CountryDialCatalog.ResolveTargetCountry(duck.CountryCode, acc.CountryCode);
-        var lease = await duckIpPool.AcquireAsync(duck, country, forceRefresh: false, ct).ConfigureAwait(false);
-        return lease.Proxy;
+        var countryResult = CountryDialCatalog.ResolveTargetCountry(duck.CountryCode, acc.CountryCode);
+        if (countryResult.IsFailure)
+        {
+            return null;
+        }
+
+        var leaseResult = await duckIpPool.AcquireAsync(duck, countryResult.Value, forceRefresh: false, ct).ConfigureAwait(false);
+        return leaseResult.IsSuccess ? leaseResult.Value.Proxy : null;
     }
 }

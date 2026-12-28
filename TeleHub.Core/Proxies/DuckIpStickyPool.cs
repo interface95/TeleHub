@@ -1,5 +1,7 @@
 using System.Collections.Concurrent;
+using CSharpFunctionalExtensions;
 using TeleHub.Core.Models;
+using TeleHub.Core.Results;
 
 namespace TeleHub.Core.Proxies;
 
@@ -8,7 +10,7 @@ public sealed class DuckIpStickyPool(IDuckIpClient duckIpClient, TimeProvider? t
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _countryLocks = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, DuckIpLease> _leasesByCountry = new(StringComparer.Ordinal);
 
-    public async Task<DuckIpLease> AcquireAsync(
+    public async Task<Result<DuckIpLease, TeleHubError>> AcquireAsync(
         DuckIpSettingsEntity settings,
         string targetCountry,
         bool forceRefresh,
@@ -25,12 +27,16 @@ public sealed class DuckIpStickyPool(IDuckIpClient duckIpClient, TimeProvider? t
         {
             if (_leasesByCountry.TryGetValue(targetCountry, out var existing) && IsReusable(existing, settings.LifeMinutes))
             {
-                return existing;
+                return Result.Success<DuckIpLease, TeleHubError>(existing);
             }
 
-            var fresh = await duckIpClient.AcquireVerifiedNodeAsync(settings, targetCountry, ct).ConfigureAwait(false);
-            _leasesByCountry[targetCountry] = fresh;
-            return fresh;
+            var freshResult = await duckIpClient.AcquireVerifiedNodeAsync(settings, targetCountry, ct).ConfigureAwait(false);
+            if (freshResult.IsSuccess)
+            {
+                _leasesByCountry[targetCountry] = freshResult.Value;
+            }
+
+            return freshResult;
         }
         finally
         {
@@ -38,7 +44,7 @@ public sealed class DuckIpStickyPool(IDuckIpClient duckIpClient, TimeProvider? t
         }
     }
 
-    public async Task<DuckIpLease> RefreshAfterFailureAsync(
+    public async Task<Result<DuckIpLease, TeleHubError>> RefreshAfterFailureAsync(
         DuckIpSettingsEntity settings,
         string targetCountry,
         DuckIpLease failedLease,
@@ -52,12 +58,16 @@ public sealed class DuckIpStickyPool(IDuckIpClient duckIpClient, TimeProvider? t
                 && !ReferenceEquals(current, failedLease)
                 && IsReusable(current, settings.LifeMinutes))
             {
-                return current;
+                return Result.Success<DuckIpLease, TeleHubError>(current);
             }
 
-            var fresh = await duckIpClient.AcquireVerifiedNodeAsync(settings, targetCountry, ct).ConfigureAwait(false);
-            _leasesByCountry[targetCountry] = fresh;
-            return fresh;
+            var freshResult = await duckIpClient.AcquireVerifiedNodeAsync(settings, targetCountry, ct).ConfigureAwait(false);
+            if (freshResult.IsSuccess)
+            {
+                _leasesByCountry[targetCountry] = freshResult.Value;
+            }
+
+            return freshResult;
         }
         finally
         {

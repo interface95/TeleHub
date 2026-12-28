@@ -29,59 +29,22 @@ public sealed class CodePullOrchestrator(
         bool bypassPublicSwitch,
         CancellationToken ct)
     {
-        try
-        {
-            var data = await PullCodeAsync(guid, callerIp, afterMessageId, waitSeconds, bypassPublicSwitch, ct).ConfigureAwait(false);
-            return Result.Success<CodePullResponse, TeleHubError>(data);
-        }
-        catch (TeleHubException ex)
-        {
-            return Result.Failure<CodePullResponse, TeleHubError>(TeleHubError.FromException(ex));
-        }
-    }
-
-    public Task<Result<CodePullResponse, TeleHubError>> PullBuyerCodeResultAsync(
-        string prefix,
-        string guid,
-        int? afterMessageId,
-        int? waitSeconds,
-        string callerIp,
-        CancellationToken ct)
-    {
-        var sys = settingsRepo.GetSystemSettings();
-        if (!string.Equals(prefix, sys.LinkPrefix, StringComparison.Ordinal))
-        {
-            return Task.FromResult(Result.Failure<CodePullResponse, TeleHubError>(
-                TeleHubError.NotFound("PREFIX_NOT_FOUND", "接码路径不存在")));
-        }
-
-        return PullCodeResultAsync(
-            guid,
-            callerIp,
-            afterMessageId,
-            Math.Clamp(waitSeconds ?? 0, 0, 15),
-            bypassPublicSwitch: false,
-            ct);
-    }
-
-    public async Task<CodePullResponse> PullCodeAsync(
-        string guid,
-        string callerIp,
-        int? afterMessageId,
-        int waitSeconds,
-        bool bypassPublicSwitch,
-        CancellationToken ct)
-    {
         var sw = Stopwatch.StartNew();
         var clock = timeProvider ?? TimeProvider.System;
         var sys = settingsRepo.GetSystemSettings();
 
         if (!bypassPublicSwitch)
         {
-            rateLimiter.EnsurePublicEndpointNotAbused(callerIp);
+            var rateCheck = rateLimiter.CheckPublicEndpointNotAbusedResult(callerIp);
+            if (rateCheck.IsFailure)
+            {
+                return Result.Failure<CodePullResponse, TeleHubError>(rateCheck.Error);
+            }
+
             if (!sys.PublicApiEnabled)
             {
-                throw new TeleHubException(503, "MAINTENANCE_MODE", "系统维护中，请稍后再试");
+                return Result.Failure<CodePullResponse, TeleHubError>(
+                    TeleHubError.ServiceUnavailable("MAINTENANCE_MODE", "系统维护中，请稍后再试"));
             }
         }
 
@@ -93,17 +56,23 @@ public sealed class CodePullOrchestrator(
                 rateLimiter.RecordPublicInvalidAccess(callerIp);
             }
 
-            throw new TeleHubException(404, "GUID_NOT_FOUND", revoked ? "接码链接已重置作废" : "接码 GUID 不存在");
+            return Result.Failure<CodePullResponse, TeleHubError>(
+                TeleHubError.NotFound("GUID_NOT_FOUND", revoked ? "接码链接已重置作废" : "接码 GUID 不存在"));
         }
 
-        ValidateAccountAndLinkPolicy(account, clock.GetUtcNow(), sys, callerIp, bypassPublicSwitch);
+        var policyCheck = ValidateAccountAndLinkPolicy(account, clock.GetUtcNow(), sys, callerIp, bypassPublicSwitch);
+        if (policyCheck.IsFailure)
+        {
+            return Result.Failure<CodePullResponse, TeleHubError>(policyCheck.Error);
+        }
 
         // 命中单号短期缓存时直接返回，不触发达可云提取与 TG 连接
         if (afterMessageId is null && waitSeconds <= 0)
         {
-            var cached = rateLimiter.TryGetCachedCode(account.Id, sys.CacheSeconds);
-            if (cached is not null)
+            var cachedMaybe = rateLimiter.TryGetCachedCode(account.Id, sys.CacheSeconds);
+            if (cachedMaybe.HasValue)
             {
+                var cached = cachedMaybe.Value;
                 sw.Stop();
                 pullRecords.Insert(new PullRecordInsert(
                     account.Guid,
@@ -119,7 +88,7 @@ public sealed class CodePullOrchestrator(
                     account.CountryCode,
                     true,
                     (int)sw.ElapsedMilliseconds));
-                return cached;
+                return Result.Success<CodePullResponse, TeleHubError>(cached);
             }
         }
 
@@ -130,17 +99,39 @@ public sealed class CodePullOrchestrator(
         await using var accountLock = await mutexRegistry.AcquireAsync(account.Id, token).ConfigureAwait(false);
 
         // 持锁后再次校验状态与单号限流
-        account = accounts.GetById(account.Id)
-            ?? throw new TeleHubException(404, "GUID_NOT_FOUND", "账号不存在");
-        ValidateAccountAndLinkPolicy(account, clock.GetUtcNow(), sys, callerIp, bypassPublicSwitch);
-        rateLimiter.CheckAndRecordAccountPullRate(account.Id, sys);
+        var lockedAccountMaybe = accounts.GetById(account.Id);
+        if (lockedAccountMaybe.HasNoValue)
+        {
+            return Result.Failure<CodePullResponse, TeleHubError>(
+                TeleHubError.NotFound("GUID_NOT_FOUND", "账号不存在"));
+        }
+
+        account = lockedAccountMaybe.Value;
+        var lockedPolicyCheck = ValidateAccountAndLinkPolicy(account, clock.GetUtcNow(), sys, callerIp, bypassPublicSwitch);
+        if (lockedPolicyCheck.IsFailure)
+        {
+            return Result.Failure<CodePullResponse, TeleHubError>(lockedPolicyCheck.Error);
+        }
+
+        var pullRateCheck = rateLimiter.CheckAndRecordAccountPullRateResult(account.Id, sys);
+        if (pullRateCheck.IsFailure)
+        {
+            return Result.Failure<CodePullResponse, TeleHubError>(pullRateCheck.Error);
+        }
 
         if (account.SessionPayload is not { } session)
         {
-            throw new TeleHubException(410, "SESSION_MISSING", "账号会话数据缺失或已销毁");
+            return Result.Failure<CodePullResponse, TeleHubError>(
+                TeleHubError.Gone("SESSION_MISSING", "账号会话数据缺失或已销毁"));
         }
 
-        var (proxy, lease, duckSettings, targetCountry) = await ResolveProxyAsync(account, callerIp, sw, token).ConfigureAwait(false);
+        var proxyResult = await ResolveProxyAsync(account, callerIp, sw, token).ConfigureAwait(false);
+        if (proxyResult.IsFailure)
+        {
+            return Result.Failure<CodePullResponse, TeleHubError>(proxyResult.Error);
+        }
+
+        var (proxy, lease, duckSettings, targetCountry) = proxyResult.Value;
 
         var pullResult = await telegramInspector.PullServiceMessagesAsync(
             session,
@@ -153,7 +144,12 @@ public sealed class CodePullOrchestrator(
         if (!pullResult.Succeeded && lease is not null && duckSettings is not null && IsRetryableProxyFailure(pullResult.ErrorCode))
         {
             var refreshed = await duckIpPool.RefreshAfterFailureAsync(duckSettings, targetCountry!, lease, token).ConfigureAwait(false);
-            proxy = refreshed.Proxy;
+            if (refreshed.IsFailure)
+            {
+                return Result.Failure<CodePullResponse, TeleHubError>(refreshed.Error);
+            }
+
+            proxy = refreshed.Value.Proxy;
             pullResult = await telegramInspector.PullServiceMessagesAsync(
                 session,
                 proxy,
@@ -184,16 +180,19 @@ public sealed class CodePullOrchestrator(
 
             if (pullResult.ResultingStatus == AccountStatus.Invalid)
             {
-                throw new TeleHubException(410, "ACCOUNT_INVALID", "账号已失效（死号已熔断）", pullResult.ErrorDetail);
+                return Result.Failure<CodePullResponse, TeleHubError>(
+                    TeleHubError.Gone("ACCOUNT_INVALID", "账号已失效（死号已熔断）", pullResult.ErrorDetail));
             }
 
             if (pullResult.ResultingStatus == AccountStatus.Cooldown)
             {
                 var wait = pullResult.FloodWaitSeconds ?? 60;
-                throw new TeleHubException(429, "TG_FLOOD_WAIT", "Telegram 官方限流冷却中", pullResult.ErrorDetail, wait);
+                return Result.Failure<CodePullResponse, TeleHubError>(
+                    TeleHubError.TooManyRequests("TG_FLOOD_WAIT", "Telegram 官方限流冷却中", wait, pullResult.ErrorDetail));
             }
 
-            throw new TeleHubException(503, pullResult.ErrorCode ?? "TELEGRAM_CONNECT_FAILED", "Telegram 连接失败", pullResult.ErrorDetail);
+            return Result.Failure<CodePullResponse, TeleHubError>(
+                TeleHubError.ServiceUnavailable(pullResult.ErrorCode ?? "TELEGRAM_CONNECT_FAILED", "Telegram 连接失败", pullResult.ErrorDetail));
         }
 
         var now = clock.GetUtcNow();
@@ -286,7 +285,31 @@ public sealed class CodePullOrchestrator(
         return readyResp;
     }
 
-    private void ValidateAccountAndLinkPolicy(
+    public Task<Result<CodePullResponse, TeleHubError>> PullBuyerCodeResultAsync(
+        string prefix,
+        string guid,
+        int? afterMessageId,
+        int? waitSeconds,
+        string callerIp,
+        CancellationToken ct)
+    {
+        var sys = settingsRepo.GetSystemSettings();
+        if (!string.Equals(prefix, sys.LinkPrefix, StringComparison.Ordinal))
+        {
+            return Task.FromResult(Result.Failure<CodePullResponse, TeleHubError>(
+                TeleHubError.NotFound("PREFIX_NOT_FOUND", "接码路径不存在")));
+        }
+
+        return PullCodeResultAsync(
+            guid,
+            callerIp,
+            afterMessageId,
+            Math.Clamp(waitSeconds ?? 0, 0, 15),
+            bypassPublicSwitch: false,
+            ct);
+    }
+
+    private UnitResult<TeleHubError> ValidateAccountAndLinkPolicy(
         AccountEntity account,
         DateTimeOffset now,
         SystemSettingsEntity sys,
@@ -295,12 +318,12 @@ public sealed class CodePullOrchestrator(
     {
         if (account.Status == AccountStatus.Archived)
         {
-            throw new TeleHubException(410, "SESSION_ARCHIVED", "账号已结单归档（后台 Session 已销毁）");
+            return UnitResult.Failure(TeleHubError.Gone("SESSION_ARCHIVED", "账号已结单归档（后台 Session 已销毁）"));
         }
 
         if (account.Status == AccountStatus.Invalid)
         {
-            throw new TeleHubException(410, "ACCOUNT_INVALID", "账号已失效（死号已熔断）");
+            return UnitResult.Failure(TeleHubError.Gone("ACCOUNT_INVALID", "账号已失效（死号已熔断）"));
         }
 
         if (!account.LinkEnabled)
@@ -310,40 +333,46 @@ public sealed class CodePullOrchestrator(
                 rateLimiter.RecordPublicInvalidAccess(callerIp);
             }
 
-            throw new TeleHubException(403, "LINK_DISABLED", "接码链接已停用");
+            return UnitResult.Failure(TeleHubError.Forbidden("LINK_DISABLED", "接码链接已停用"));
         }
 
         if (account.LinkExpiresAt is { } exp && now >= exp)
         {
-            throw new TeleHubException(410, "LINK_EXPIRED", "接码链接已过期");
+            return UnitResult.Failure(TeleHubError.Gone("LINK_EXPIRED", "接码链接已过期"));
         }
 
         var effectiveMaxPulls = account.MaxSuccessPulls ?? sys.DefaultMaxCodePulls;
         if (effectiveMaxPulls == 0)
         {
-            throw new TeleHubException(403, "CODE_PULL_DISABLED", "验证码获取已停用");
+            return UnitResult.Failure(TeleHubError.Forbidden("CODE_PULL_DISABLED", "验证码获取已停用"));
         }
 
         if (effectiveMaxPulls is > 0 && account.SuccessPullCount >= effectiveMaxPulls.Value)
         {
-            throw new TeleHubException(403, "QUOTA_EXCEEDED", "已达最大成功取码次数上限");
+            return UnitResult.Failure(TeleHubError.Forbidden("QUOTA_EXCEEDED", "已达最大成功取码次数上限"));
         }
 
         if (account.Status == AccountStatus.Cooldown && account.CooldownUntil is { } until && until > now)
         {
             var waitSec = Math.Max(1, (int)Math.Ceiling((until - now).TotalSeconds));
-            throw new TeleHubException(429, "TG_FLOOD_WAIT", "账号处于 Telegram 限流冷却期",
-                $"请 {waitSec} 秒后再试", waitSec);
+            return UnitResult.Failure(TeleHubError.TooManyRequests(
+                "TG_FLOOD_WAIT",
+                "账号处于 Telegram 限流冷却期",
+                waitSec,
+                $"请 {waitSec} 秒后再试"));
         }
+
+        return UnitResult.Success<TeleHubError>();
     }
 
-    private async Task<(ProxyEndpoint Proxy, DuckIpLease? Lease, DuckIpSettingsEntity? DuckSettings, string? TargetCountry)> ResolveProxyAsync(
+    private async Task<Result<(ProxyEndpoint Proxy, DuckIpLease? Lease, DuckIpSettingsEntity? DuckSettings, string? TargetCountry), TeleHubError>> ResolveProxyAsync(
         AccountEntity account,
         string callerIp,
         Stopwatch sw,
         CancellationToken ct)
     {
-        if (account.StaticProxyId is { } staticId && staticProxies.GetById(staticId) is { Enabled: true } staticProxy)
+        if (account.StaticProxyId is { } staticId
+            && staticProxies.GetById(staticId) is { HasValue: true, Value: { Enabled: true } staticProxy })
         {
             var endpoint = new ProxyEndpoint(
                 staticProxy.Protocol,
@@ -353,57 +382,56 @@ public sealed class CodePullOrchestrator(
                 staticProxy.Password,
                 staticProxy.Host,
                 account.CountryCode);
-            return (endpoint, null, null, null);
+            return Result.Success<(ProxyEndpoint, DuckIpLease?, DuckIpSettingsEntity?, string?), TeleHubError>(
+                (endpoint, null, null, null));
         }
 
         var duckSettings = settingsRepo.GetDuckIpSettings();
-        try
+        var countryResult = CountryDialCatalog.ResolveTargetCountry(duckSettings.CountryCode, account.CountryCode);
+        if (countryResult.IsFailure)
         {
-            var targetCountry = CountryDialCatalog.ResolveTargetCountry(duckSettings.CountryCode, account.CountryCode);
-            if (!CountryDialCatalog.TryValidatePhoneMatchesCountry(account.Phone, targetCountry, out var matchError))
-            {
-                throw new TeleHubException(400, "COUNTRY_MISMATCH", "国家校验未通过", matchError);
-            }
+            var err = TeleHubError.ServiceUnavailable("PROXY_UNAVAILABLE", "代理国家校验失败", countryResult.Error);
+            RecordProxyFailure(account, callerIp, sw, err);
+            return Result.Failure<(ProxyEndpoint, DuckIpLease?, DuckIpSettingsEntity?, string?), TeleHubError>(err);
+        }
 
-            var lease = await duckIpPool.AcquireAsync(duckSettings, targetCountry, forceRefresh: false, ct).ConfigureAwait(false);
-            return (lease.Proxy, lease, duckSettings, targetCountry);
-        }
-        catch (TeleHubException ex)
+        var targetCountry = countryResult.Value;
+        var matchResult = CountryDialCatalog.ValidatePhoneMatchesCountry(account.Phone, targetCountry);
+        if (matchResult.IsFailure)
         {
-            pullRecords.Insert(new PullRecordInsert(
-                account.Guid,
-                account.Name,
-                account.Phone,
-                PullActionType.CodePull,
-                PullResultKind.Error,
-                null,
-                ex.Code,
-                ex.Detail ?? ex.Title,
-                callerIp,
-                null,
-                account.CountryCode,
-                false,
-                (int)sw.ElapsedMilliseconds));
-            throw;
+            var err = TeleHubError.BadRequest("COUNTRY_MISMATCH", "国家校验未通过", matchResult.Error);
+            RecordProxyFailure(account, callerIp, sw, err);
+            return Result.Failure<(ProxyEndpoint, DuckIpLease?, DuckIpSettingsEntity?, string?), TeleHubError>(err);
         }
-        catch (InvalidOperationException ex)
+
+        var leaseResult = await duckIpPool.AcquireAsync(duckSettings, targetCountry, forceRefresh: false, ct).ConfigureAwait(false);
+        if (leaseResult.IsFailure)
         {
-            pullRecords.Insert(new PullRecordInsert(
-                account.Guid,
-                account.Name,
-                account.Phone,
-                PullActionType.CodePull,
-                PullResultKind.Error,
-                null,
-                "COUNTRY_MISMATCH",
-                ex.Message,
-                callerIp,
-                null,
-                account.CountryCode,
-                false,
-                (int)sw.ElapsedMilliseconds));
-            throw new TeleHubException(503, "PROXY_UNAVAILABLE", "代理国家校验失败", ex.Message);
+            RecordProxyFailure(account, callerIp, sw, leaseResult.Error);
+            return Result.Failure<(ProxyEndpoint, DuckIpLease?, DuckIpSettingsEntity?, string?), TeleHubError>(leaseResult.Error);
         }
+
+        var lease = leaseResult.Value;
+        return Result.Success<(ProxyEndpoint, DuckIpLease?, DuckIpSettingsEntity?, string?), TeleHubError>(
+            (lease.Proxy, lease, duckSettings, targetCountry));
+    }
+
+    private void RecordProxyFailure(AccountEntity account, string callerIp, Stopwatch sw, TeleHubError error)
+    {
+        pullRecords.Insert(new PullRecordInsert(
+            account.Guid,
+            account.Name,
+            account.Phone,
+            PullActionType.CodePull,
+            PullResultKind.Error,
+            null,
+            error.Code,
+            error.Detail ?? error.Title,
+            callerIp,
+            null,
+            account.CountryCode,
+            false,
+            (int)sw.ElapsedMilliseconds));
     }
 
     private static bool IsRetryableProxyFailure(string? errorCode) =>
@@ -429,11 +457,13 @@ public sealed class CodePullOrchestrator(
                 continue;
             }
 
-            var parsed = TelegramCodeParser.TryExtract(msg.Text);
-            if (parsed is null)
+            var parsedMaybe = TelegramCodeParser.Extract(msg.Text);
+            if (parsedMaybe.HasNoValue)
             {
                 continue;
             }
+
+            var parsed = parsedMaybe.Value;
 
             list.Add((parsed.Code, parsed.CodeType, msg.MessageId, msg.ReceivedAt, age));
             if (list.Count >= 3)

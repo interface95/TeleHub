@@ -13,31 +13,32 @@ public sealed class UnitTests
     [InlineData("Web login code: X9kP2mQ7. Do not share it.", "X9kP2mQ7", TelegramCodeType.WebLoginCode)]
     public void TelegramCodeParser_ExtractsOfficialCodes(string text, string expectedCode, TelegramCodeType expectedType)
     {
-        var parsed = TelegramCodeParser.TryExtract(text);
-        Assert.NotNull(parsed);
-        Assert.Equal(expectedCode, parsed.Code);
-        Assert.Equal(expectedType, parsed.CodeType);
+        var parsed = TelegramCodeParser.Extract(text);
+        Assert.True(parsed.HasValue);
+        Assert.Equal(expectedCode, parsed.Value.Code);
+        Assert.Equal(expectedType, parsed.Value.CodeType);
     }
 
     [Fact]
     public void TelegramCodeParser_IgnoresNewLoginNotificationNumbers()
     {
         const string msg = "New login. Dear Lucas, we detected a login into your account on 28/12/2026 at 12:30:04 UTC from IP 181.53.142.88.";
-        Assert.Null(TelegramCodeParser.TryExtract(msg));
+        Assert.True(TelegramCodeParser.Extract(msg).HasNoValue);
     }
 
     [Fact]
     public void CountryDialCatalog_ValidatesUzbekistanAndAmbiguousPrefixes()
     {
-        Assert.True(CountryDialCatalog.TryInferCountryFromPhone("998701188099", out var uz));
-        Assert.Equal("UZ", uz);
-        Assert.True(CountryDialCatalog.TryValidatePhoneMatchesCountry("998701188099", "UZ", out _));
-        Assert.False(CountryDialCatalog.TryValidatePhoneMatchesCountry("998701188099", "US", out _));
+        var uz = CountryDialCatalog.InferCountryFromPhone("998701188099");
+        Assert.True(uz.HasValue);
+        Assert.Equal("UZ", uz.Value);
+        Assert.True(CountryDialCatalog.ValidatePhoneMatchesCountry("998701188099", "UZ").IsSuccess);
+        Assert.True(CountryDialCatalog.ValidatePhoneMatchesCountry("998701188099", "US").IsFailure);
 
-        Assert.True(CountryDialCatalog.TryValidatePhoneMatchesCountry("14156209026", "US", out _));
-        Assert.True(CountryDialCatalog.TryValidatePhoneMatchesCountry("14156209026", "CA", out _));
-        Assert.True(CountryDialCatalog.TryValidatePhoneMatchesCountry("77011234567", "KZ", out _));
-        Assert.True(CountryDialCatalog.TryValidatePhoneMatchesCountry("79161234567", "RU", out _));
+        Assert.True(CountryDialCatalog.ValidatePhoneMatchesCountry("14156209026", "US").IsSuccess);
+        Assert.True(CountryDialCatalog.ValidatePhoneMatchesCountry("14156209026", "CA").IsSuccess);
+        Assert.True(CountryDialCatalog.ValidatePhoneMatchesCountry("77011234567", "KZ").IsSuccess);
+        Assert.True(CountryDialCatalog.ValidatePhoneMatchesCountry("79161234567", "RU").IsSuccess);
     }
 
     [Fact]
@@ -54,10 +55,10 @@ public sealed class UnitTests
             9,
             DateTimeOffset.UtcNow);
 
-        var ex = await Assert.ThrowsAsync<TeleHubException>(() =>
-            client.AcquireVerifiedNodeAsync(settings, "UZ", CancellationToken.None));
-        Assert.Equal(503, ex.StatusCode);
-        Assert.Equal("PROXY_UNAVAILABLE", ex.Code);
+        var result = await client.AcquireVerifiedNodeAsync(settings, "UZ", CancellationToken.None);
+        Assert.True(result.IsFailure);
+        Assert.Equal(503, result.Error.StatusCode);
+        Assert.Equal("PROXY_UNAVAILABLE", result.Error.Code);
     }
 
     [Fact]
@@ -74,8 +75,8 @@ public sealed class UnitTests
             9,
             DateTimeOffset.UtcNow);
 
-        await Assert.ThrowsAsync<TeleHubException>(() =>
-            client.AcquireVerifiedNodeAsync(settings, "US", CancellationToken.None));
+        var result = await client.AcquireVerifiedNodeAsync(settings, "US", CancellationToken.None);
+        Assert.True(result.IsFailure);
 
         var (open, _) = client.GetCircuitState();
         Assert.True(open);

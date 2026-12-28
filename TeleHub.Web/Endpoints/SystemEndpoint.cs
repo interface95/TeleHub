@@ -93,24 +93,13 @@ internal sealed class SystemEndpoint : ApiEndpointBase
             {
                 var sys = settingsRepo.GetSystemSettings();
                 var callerIp = ctx.ResolveCallerIp(sys.TrustProxyHeaders);
-                var lockCheck = rateLimiter.CheckLoginNotLockedResult(callerIp);
-                if (lockCheck.IsFailure)
-                {
-                    return Result.Failure<AdminSessionResponse, TeleHubError>(lockCheck.Error);
-                }
-
-                var stamp = authRepo.VerifyPassword(request.Password ?? "");
-                if (stamp is null)
-                {
-                    rateLimiter.RecordLoginFailure(callerIp);
-                    return Result.Failure<AdminSessionResponse, TeleHubError>(
-                        TeleHubError.Unauthorized("INVALID_CREDENTIALS", "管理员密码错误"));
-                }
-
-                rateLimiter.ClearLoginFailures(callerIp);
-                var session = sessionAuth.IssueCookie(ctx, stamp);
-                return Result.Success<AdminSessionResponse, TeleHubError>(
-                    new AdminSessionResponse(session.Name, session.CsrfToken));
+                return rateLimiter.CheckLoginNotLockedResult(callerIp)
+                    .Bind(() => authRepo.VerifyPassword(request.Password ?? "")
+                        .ToResult(TeleHubError.Unauthorized("INVALID_CREDENTIALS", "管理员密码错误"))
+                        .TapError(_ => rateLimiter.RecordLoginFailure(callerIp)))
+                    .Tap(_ => rateLimiter.ClearLoginFailures(callerIp))
+                    .Map(stamp => sessionAuth.IssueCookie(ctx, stamp))
+                    .Map(session => new AdminSessionResponse(session.Name, session.CsrfToken));
             })
                 .Match(HttpOutcome.NoStoreJson, HttpOutcome.FromError)
                 .ExecuteAsync(ctx, ct));
@@ -125,9 +114,9 @@ internal sealed class SystemEndpoint : ApiEndpointBase
             ApiCommand.From(() =>
             {
                 sessionAuth.ClearCookie(ctx);
-                return Result.Success<bool, TeleHubError>(true);
+                return UnitResult.Success<TeleHubError>();
             })
-                .Match(_ => HttpOutcome.NoContent(), HttpOutcome.FromError)
+                .Match(HttpOutcome.NoContent, HttpOutcome.FromError)
                 .ExecuteAsync(ctx, ct));
     }
 

@@ -41,61 +41,48 @@ public sealed class SessionFileDownloadService(
         var clock = timeProvider ?? TimeProvider.System;
         var sys = settingsRepo.GetSystemSettings();
 
-        var rateCheck = rateLimiter.CheckPublicEndpointNotAbusedResult(callerIp);
-        if (rateCheck.IsFailure)
-        {
-            return Result.Failure<SessionFileDownloadResult, TeleHubError>(rateCheck.Error);
-        }
+        return rateLimiter.CheckPublicEndpointNotAbusedResult(callerIp)
+            .Ensure(() => sys.PublicApiEnabled, TeleHubError.ServiceUnavailable("MAINTENANCE_MODE", "系统维护中，请稍后再试"))
+            .Bind(() =>
+            {
+                var (account, revoked) = accounts.GetByGuid(guid);
+                if (account is null)
+                {
+                    rateLimiter.RecordPublicInvalidAccess(callerIp);
+                    return Result.Failure<AccountEntity, TeleHubError>(
+                        TeleHubError.NotFound("GUID_NOT_FOUND", revoked ? "接码链接已重置作废" : "接码 GUID 不存在"));
+                }
 
-        if (!sys.PublicApiEnabled)
-        {
-            return Result.Failure<SessionFileDownloadResult, TeleHubError>(
-                TeleHubError.ServiceUnavailable("MAINTENANCE_MODE", "系统维护中，请稍后再试"));
-        }
+                return Result.Success<AccountEntity, TeleHubError>(account);
+            })
+            .Check(account => ValidateAccountForDownloadResult(account, clock.GetUtcNow(), sys, callerIp))
+            .Bind(account => ReadSessionBytesResult(account).Map(bytes => (Account: account, Bytes: bytes)))
+            .Map(pair =>
+            {
+                var account = pair.Account;
+                var jsonBytes = BuildMetadataJson(account);
+                var zipBytes = BuildZipArchive(account.Phone, pair.Bytes, jsonBytes);
 
-        var (account, revoked) = accounts.GetByGuid(guid);
-        if (account is null)
-        {
-            rateLimiter.RecordPublicInvalidAccess(callerIp);
-            return Result.Failure<SessionFileDownloadResult, TeleHubError>(
-                TeleHubError.NotFound("GUID_NOT_FOUND", revoked ? "接码链接已重置作废" : "接码 GUID 不存在"));
-        }
+                accounts.IncrementFileDownloadCount(account.Id);
+                sw.Stop();
 
-        var policyCheck = ValidateAccountForDownloadResult(account, clock.GetUtcNow(), sys, callerIp);
-        if (policyCheck.IsFailure)
-        {
-            return Result.Failure<SessionFileDownloadResult, TeleHubError>(policyCheck.Error);
-        }
+                pullRecords.Insert(new PullRecordInsert(
+                    account.Guid,
+                    account.Name,
+                    account.Phone,
+                    PullActionType.FileDownload,
+                    PullResultKind.Success,
+                    null,
+                    null,
+                    $"已下载原始文件 {account.Phone}.zip",
+                    callerIp,
+                    null,
+                    account.CountryCode,
+                    false,
+                    (int)sw.ElapsedMilliseconds));
 
-        var sessionBytesResult = ReadSessionBytesResult(account);
-        if (sessionBytesResult.IsFailure)
-        {
-            return Result.Failure<SessionFileDownloadResult, TeleHubError>(sessionBytesResult.Error);
-        }
-
-        var jsonBytes = BuildMetadataJson(account);
-        var zipBytes = BuildZipArchive(account.Phone, sessionBytesResult.Value, jsonBytes);
-
-        accounts.IncrementFileDownloadCount(account.Id);
-        sw.Stop();
-
-        pullRecords.Insert(new PullRecordInsert(
-            account.Guid,
-            account.Name,
-            account.Phone,
-            PullActionType.FileDownload,
-            PullResultKind.Success,
-            null,
-            null,
-            $"已下载原始文件 {account.Phone}.zip",
-            callerIp,
-            null,
-            account.CountryCode,
-            false,
-            (int)sw.ElapsedMilliseconds));
-
-        return Result.Success<SessionFileDownloadResult, TeleHubError>(
-            new SessionFileDownloadResult($"{account.Phone}.zip", zipBytes));
+                return new SessionFileDownloadResult($"{account.Phone}.zip", zipBytes);
+            });
     }
 
     private UnitResult<TeleHubError> ValidateAccountForDownloadResult(

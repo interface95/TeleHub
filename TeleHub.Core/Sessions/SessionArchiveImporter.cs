@@ -276,7 +276,7 @@ public static class SessionArchiveImporter
                 continue;
             }
 
-            var country = CountryDialCatalog.TryInferCountryFromPhone(phone, out var inferred) ? inferred : "US";
+            var country = CountryDialCatalog.InferCountryFromPhone(phone).GetValueOrDefault("US");
             var twoFa = !string.IsNullOrWhiteSpace(item.TwoFactorPassword) ? item.TwoFactorPassword : NullIfEmpty(defaultTwoFa);
             var (dcIp, dcPort) = TelegramDcEndpoints.Resolve(item.MainDcId);
             var payload = new StoredSessionPayload(
@@ -312,11 +312,9 @@ public static class SessionArchiveImporter
         List<ParsedImportCandidate> candidates,
         List<ImportFailureItem> failures)
     {
-        ParsedAccountMetadata? meta = null;
-        if (jsonBytes is not null)
-        {
-            AccountMetadataJsonParser.TryParse(jsonBytes, out meta);
-        }
+        ParsedAccountMetadata? meta = jsonBytes is not null
+            ? AccountMetadataJsonParser.Parse(jsonBytes).GetValueOrDefault()
+            : null;
 
         var (apiId, apiHash) = ResolveApiCredentials(meta, defaultApiId, defaultApiHash);
         if (apiId <= 0 || apiHash.Length != 32)
@@ -336,9 +334,7 @@ public static class SessionArchiveImporter
 
         var country = meta?.ExplicitCountryCode is { Length: 2 } explicitCode
             ? explicitCode
-            : CountryDialCatalog.TryInferCountryFromPhone(phone, out var inferred)
-                ? inferred
-                : "US";
+            : CountryDialCatalog.InferCountryFromPhone(phone).GetValueOrDefault("US");
 
         var twoFa = !string.IsNullOrWhiteSpace(meta?.TwoFactorPassword)
             ? meta.TwoFactorPassword
@@ -372,7 +368,7 @@ public static class SessionArchiveImporter
             return;
         }
 
-        if (WTelegramSessionCodec.TryDecrypt(sessionBytes, apiHash, out var wt) && wt is not null)
+        if (WTelegramSessionCodec.Decrypt(sessionBytes, apiHash) is { HasValue: true, Value: var wt })
         {
             var payload = new StoredSessionPayload(
                 wt.ApiId > 0 ? wt.ApiId : apiId,

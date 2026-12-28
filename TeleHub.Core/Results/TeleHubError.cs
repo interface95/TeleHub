@@ -1,5 +1,3 @@
-using TeleHub.Core.Models;
-
 namespace TeleHub.Core.Results;
 
 public sealed record TeleHubError(
@@ -32,7 +30,4 @@ public sealed record TeleHubError(
 
     public static TeleHubError ServiceUnavailable(string code, string title, string? detail = null) =>
         new(503, code, title, detail);
-
-    public static TeleHubError FromException(TeleHubException ex) =>
-        new(ex.StatusCode, ex.Code, ex.Title, ex.Detail, ex.RetryAfterSeconds);
 }

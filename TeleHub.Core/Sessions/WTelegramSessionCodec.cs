@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
+using CSharpFunctionalExtensions;
 using TeleHub.Core.Models;
 
 namespace TeleHub.Core.Sessions;
@@ -16,13 +17,12 @@ internal sealed record WTelegramSessionData(
 
 public static class WTelegramSessionCodec
 {
-    internal static bool TryDecrypt(byte[] fileBytes, string apiHashHex, out WTelegramSessionData? data)
+    internal static Maybe<WTelegramSessionData> Decrypt(byte[] fileBytes, string apiHashHex)
     {
-        data = null;
         var cleanHash = (apiHashHex ?? "").Trim();
         if (cleanHash.Length != 32 || fileBytes.Length < 48)
         {
-            return false;
+            return Maybe<WTelegramSessionData>.None;
         }
 
         byte[] keyBytes;
@@ -32,13 +32,13 @@ public static class WTelegramSessionCodec
         }
         catch (FormatException)
         {
-            return false;
+            return Maybe<WTelegramSessionData>.None;
         }
 
         var jsonBytes = TryDecryptDiskBlock(fileBytes, keyBytes) ?? TryDecryptRawBlock(fileBytes, keyBytes);
         if (jsonBytes is null)
         {
-            return false;
+            return Maybe<WTelegramSessionData>.None;
         }
 
         try
@@ -47,13 +47,13 @@ public static class WTelegramSessionCodec
             var root = doc.RootElement;
             if (!root.TryGetProperty("MainDC", out var mainDcEl) || mainDcEl.ValueKind != JsonValueKind.Number)
             {
-                return false;
+                return Maybe<WTelegramSessionData>.None;
             }
 
             var mainDc = mainDcEl.GetInt32();
             if (mainDc <= 0)
             {
-                return false;
+                return Maybe<WTelegramSessionData>.None;
             }
 
             var apiId = root.TryGetProperty("ApiId", out var apiIdEl) && apiIdEl.ValueKind == JsonValueKind.Number
@@ -66,28 +66,27 @@ public static class WTelegramSessionCodec
             if (!root.TryGetProperty("DCSessions", out var dcSessionsEl)
                 || !dcSessionsEl.TryGetProperty(mainDc.ToString(CultureInfo.InvariantCulture), out var dcEl))
             {
-                return false;
+                return Maybe<WTelegramSessionData>.None;
             }
 
             if (!dcEl.TryGetProperty("AuthKey", out var keyEl)
                 || keyEl.GetString() is not { Length: > 0 } keyBase64)
             {
-                return false;
+                return Maybe<WTelegramSessionData>.None;
             }
 
             var authKey = Convert.FromBase64String(keyBase64);
             if (authKey.Length != 256)
             {
-                return false;
+                return Maybe<WTelegramSessionData>.None;
             }
 
             var (resolvedIp, resolvedPort) = ReadDataCenterEndpoint(dcEl, mainDc);
-            data = new WTelegramSessionData(apiId, userId, mainDc, resolvedIp, resolvedPort, authKey);
-            return true;
+            return Maybe.From(new WTelegramSessionData(apiId, userId, mainDc, resolvedIp, resolvedPort, authKey));
         }
         catch (Exception ex) when (ex is JsonException or FormatException)
         {
-            return false;
+            return Maybe<WTelegramSessionData>.None;
         }
     }
 

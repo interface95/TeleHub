@@ -45,8 +45,8 @@ public sealed class AdminSessionAuth(AdminAuthRepository authRepo, byte[] signin
         }
 
         var cred = authRepo.GetCredential();
-        if (cred is null || !CryptographicOperations.FixedTimeEquals(
-                Encoding.UTF8.GetBytes(cred.SecurityStamp),
+        if (cred.HasNoValue || !CryptographicOperations.FixedTimeEquals(
+                Encoding.UTF8.GetBytes(cred.Value.SecurityStamp),
                 Encoding.UTF8.GetBytes(payload.SecurityStamp)))
         {
             return Result.Failure<SessionPayload, TeleHubError>(

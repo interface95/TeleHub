@@ -412,10 +412,14 @@ public sealed class WebIntegrationTests : IAsyncLifetime
 
         public Task<string?> GetServerPublicIpAsync(CancellationToken ct) => Task.FromResult<string?>("203.0.113.10");
 
-        public Task<DuckIpLease> AcquireVerifiedNodeAsync(DuckIpSettingsEntity settings, string targetCountryCode, CancellationToken ct)
+        public Task<CSharpFunctionalExtensions.Result<DuckIpLease, TeleHub.Core.Results.TeleHubError>> AcquireVerifiedNodeAsync(
+            DuckIpSettingsEntity settings,
+            string targetCountryCode,
+            CancellationToken ct)
         {
             var proxy = new ProxyEndpoint(ProxyProtocol.Socks5, "198.51.100.2", 10800, null, null, "198.51.100.2", targetCountryCode);
-            return Task.FromResult(new DuckIpLease(proxy, "198.51.100.2", targetCountryCode, DateTimeOffset.UtcNow, 30));
+            return Task.FromResult(CSharpFunctionalExtensions.Result.Success<DuckIpLease, TeleHub.Core.Results.TeleHubError>(
+                new DuckIpLease(proxy, "198.51.100.2", targetCountryCode, DateTimeOffset.UtcNow, 30)));
         }
     }
 

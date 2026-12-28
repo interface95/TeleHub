@@ -47,17 +47,6 @@ public sealed class SettingsRepository(TeleHubDb db, TimeProvider? timeProvider 
             UpdatedAt: DateTimeOffset.Parse(reader.GetString(18)));
     }
 
-    public SystemSettingsEntity UpdateSystemSettings(SystemSettingsUpdateRequest request)
-    {
-        var result = UpdateSystemSettingsResult(request);
-        if (result.IsFailure)
-        {
-            throw new TeleHubException(result.Error.StatusCode, result.Error.Code, result.Error.Title, result.Error.Detail);
-        }
-
-        return result.Value;
-    }
-
     public Result<SystemSettingsEntity, TeleHubError> UpdateSystemSettingsResult(SystemSettingsUpdateRequest request)
     {
         var prefix = (request.LinkPrefix ?? "ly").Trim();
@@ -181,17 +170,6 @@ public sealed class SettingsRepository(TeleHubDb db, TimeProvider? timeProvider 
             LifeMinutes: reader.GetInt32(4),
             ProductType: reader.GetInt32(5),
             UpdatedAt: DateTimeOffset.Parse(reader.GetString(6)));
-    }
-
-    public DuckIpSettingsEntity UpdateDuckIpSettings(DuckIpSettingsUpdateRequest request)
-    {
-        var result = UpdateDuckIpSettingsResult(request);
-        if (result.IsFailure)
-        {
-            throw new TeleHubException(result.Error.StatusCode, result.Error.Code, result.Error.Title, result.Error.Detail);
-        }
-
-        return result.Value;
     }
 
     public Result<DuckIpSettingsEntity, TeleHubError> UpdateDuckIpSettingsResult(DuckIpSettingsUpdateRequest request)

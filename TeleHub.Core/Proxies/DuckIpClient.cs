@@ -2,7 +2,9 @@ using System.Globalization;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
+using CSharpFunctionalExtensions;
 using TeleHub.Core.Models;
+using TeleHub.Core.Results;
 
 namespace TeleHub.Core.Proxies;
 
@@ -23,7 +25,7 @@ public interface IDuckIpClient
 
     Task<string?> GetServerPublicIpAsync(CancellationToken ct);
 
-    Task<DuckIpLease> AcquireVerifiedNodeAsync(
+    Task<Result<DuckIpLease, TeleHubError>> AcquireVerifiedNodeAsync(
         DuckIpSettingsEntity settings,
         string targetCountryCode,
         CancellationToken ct);
@@ -116,29 +118,35 @@ public sealed class DuckIpClient(
         return _cachedPublicIp;
     }
 
-    public async Task<DuckIpLease> AcquireVerifiedNodeAsync(
+    public async Task<Result<DuckIpLease, TeleHubError>> AcquireVerifiedNodeAsync(
         DuckIpSettingsEntity settings,
         string targetCountryCode,
         CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(settings.AppKey))
         {
-            throw new TeleHubException(503, "PROXY_UNAVAILABLE", "达可云 AppKey 未配置",
-                "达可云授权密钥（AppKey）为空，已阻断当前任务，严禁回退本机直连。");
+            return Result.Failure<DuckIpLease, TeleHubError>(TeleHubError.ServiceUnavailable(
+                "PROXY_UNAVAILABLE",
+                "达可云 AppKey 未配置",
+                "达可云授权密钥（AppKey）为空，已阻断当前任务，严禁回退本机直连。"));
         }
 
         if (!CountryDialCatalog.IsTwoLetterAsciiUpper(targetCountryCode))
         {
-            throw new TeleHubException(400, "INVALID_COUNTRY", "目标国家代码无效",
-                $"目标国家代码须为两位大写 ASCII 字母：{targetCountryCode}");
+            return Result.Failure<DuckIpLease, TeleHubError>(TeleHubError.BadRequest(
+                "INVALID_COUNTRY",
+                "目标国家代码无效",
+                $"目标国家代码须为两位大写 ASCII 字母：{targetCountryCode}"));
         }
 
         var clock = timeProvider ?? TimeProvider.System;
         var (isOpen, reason) = GetCircuitState();
         if (isOpen)
         {
-            throw new TeleHubException(503, "PROXY_CIRCUIT_OPEN", "达可云通道全局熔断中",
-                $"达可云代理处于熔断保护中：{reason ?? "连续命中确定性故障"}（严禁回退直连）。");
+            return Result.Failure<DuckIpLease, TeleHubError>(TeleHubError.ServiceUnavailable(
+                "PROXY_CIRCUIT_OPEN",
+                "达可云通道全局熔断中",
+                $"达可云代理处于熔断保护中：{reason ?? "连续命中确定性故障"}（严禁回退直连）。"));
         }
 
         using var budgetCts = new CancellationTokenSource(TotalAcquireBudget, clock);
@@ -161,12 +169,12 @@ public sealed class DuckIpClient(
                 {
                     ResetCircuit();
                     var exitIp = string.IsNullOrWhiteSpace(exitInfo.Ip) ? proxy.Host : exitInfo.Ip.Trim();
-                    return new DuckIpLease(
+                    return Result.Success<DuckIpLease, TeleHubError>(new DuckIpLease(
                         proxy with { ExitIp = exitIp, CountryCode = actualCountry },
                         exitIp,
                         actualCountry,
                         clock.GetUtcNow(),
-                        settings.LifeMinutes);
+                        settings.LifeMinutes));
                 }
 
                 lastReason = !CountryDialCatalog.IsTwoLetterAsciiUpper(actualCountry)
@@ -192,8 +200,10 @@ public sealed class DuckIpClient(
             }
         }
 
-        throw new TeleHubException(503, "PROXY_UNAVAILABLE", "达可云代理不可用",
-            $"达可云代理连续 {MaxAcquireAttempts} 次提取或出口核验失败（目标国家 {targetCountryCode}）：{lastReason}。已阻断当前任务，未回退本机直连。");
+        return Result.Failure<DuckIpLease, TeleHubError>(TeleHubError.ServiceUnavailable(
+            "PROXY_UNAVAILABLE",
+            "达可云代理不可用",
+            $"达可云代理连续 {MaxAcquireAttempts} 次提取或出口核验失败（目标国家 {targetCountryCode}）：{lastReason}。已阻断当前任务，未回退本机直连。"));
     }
 
     private void RecordDeterministicFailure(string reason, TimeProvider clock)

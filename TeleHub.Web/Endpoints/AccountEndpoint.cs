@@ -115,35 +115,31 @@ internal sealed class AccountEndpoint : ApiEndpointBase
                 }
 
                 var form = await ctx.Request.ReadFormAsync(token).ConfigureAwait(false);
-                if (!long.TryParse(form["groupId"], out var groupId) || groupId <= 0)
-                {
-                    return Result.Failure<ImportSessionsResponse, TeleHubError>(
-                        TeleHubError.BadRequest("GROUP_REQUIRED", "请选择导入分组"));
-                }
-
-                if (form.Files.Count == 0)
-                {
-                    return Result.Failure<ImportSessionsResponse, TeleHubError>(
+                var formResult = Result.Success<IFormCollection, TeleHubError>(form)
+                    .Ensure(
+                        f => long.TryParse(f["groupId"], out var gid) && gid > 0,
+                        TeleHubError.BadRequest("GROUP_REQUIRED", "请选择导入分组"))
+                    .Ensure(
+                        f => f.Files.Count > 0,
                         TeleHubError.BadRequest("EMPTY_FILES", "未选择任何会话文件"));
-                }
-
-                var uploadedResult = await ReadUploadedFilesResultAsync(form, token).ConfigureAwait(false);
-                if (uploadedResult.IsFailure)
+                if (formResult.IsFailure)
                 {
-                    return Result.Failure<ImportSessionsResponse, TeleHubError>(uploadedResult.Error);
+                    return Result.Failure<ImportSessionsResponse, TeleHubError>(formResult.Error);
                 }
 
+                var groupId = long.Parse(form["groupId"]!);
                 long? staticProxyId = long.TryParse(form["staticProxyId"], out var spId) && spId > 0 ? spId : null;
                 int? maxPulls = int.TryParse(form["maxSuccessPulls"], out var mp) && mp > 0 ? mp : null;
                 int? expiresInHours = int.TryParse(form["linkExpiresInHours"], out var hrs) && hrs > 0 ? hrs : null;
 
-                return service.ImportUploadedResult(new ImportAccountsCommand(
-                    uploadedResult.Value,
+                var uploadedResult = await ReadUploadedFilesResultAsync(form, token).ConfigureAwait(false);
+                return uploadedResult.Bind(files => service.ImportUploadedResult(new ImportAccountsCommand(
+                    files,
                     groupId,
                     staticProxyId,
                     maxPulls,
                     expiresInHours,
-                    form["defaultTwoFa"].ToString()));
+                    form["defaultTwoFa"].ToString())));
             })
                 .Match(HttpOutcome.NoStoreJson, HttpOutcome.FromError)
                 .ExecuteAsync(ctx, ct));

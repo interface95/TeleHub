@@ -13,39 +13,31 @@ public sealed class ExportService(AccountRepository accounts, SettingsRepository
 {
     public Result<ExportFileResult, TeleHubError> ExportResult(ExportAccountsRequest request)
     {
-        if (request.Targets.Count == 0)
-        {
-            return Result.Failure<ExportFileResult, TeleHubError>(
-                TeleHubError.BadRequest("EMPTY_TARGETS", "请至少选择一个账号"));
-        }
-
-        var itemsResult = accounts.GetByTargetsResult(request.Targets);
-        if (itemsResult.IsFailure)
-        {
-            return Result.Failure<ExportFileResult, TeleHubError>(itemsResult.Error);
-        }
-
-        var items = itemsResult.Value;
-        var sys = settingsRepo.GetSystemSettings();
-
-        if (string.Equals(request.Kind, "accounts", StringComparison.OrdinalIgnoreCase))
-        {
-            return Result.Success<ExportFileResult, TeleHubError>(ExportAccountsFile(items, request.Format));
-        }
-
-        if (string.Equals(request.Kind, "api", StringComparison.OrdinalIgnoreCase))
-        {
-            var result = ExportApiLinks(items, sys, request.Format, request.UseBackupDomain ?? false);
-            if (request.MarkExported ?? true)
+        return Result.Success<ExportAccountsRequest, TeleHubError>(request)
+            .Ensure(r => r.Targets.Count > 0, TeleHubError.BadRequest("EMPTY_TARGETS", "请至少选择一个账号"))
+            .Bind(r => accounts.GetByTargetsResult(r.Targets))
+            .Bind(items =>
             {
-                accounts.MarkExported(items.Select(i => i.Id).ToList(), request.ExportNote);
-            }
+                var sys = settingsRepo.GetSystemSettings();
+                if (string.Equals(request.Kind, "accounts", StringComparison.OrdinalIgnoreCase))
+                {
+                    return Result.Success<ExportFileResult, TeleHubError>(ExportAccountsFile(items, request.Format));
+                }
 
-            return Result.Success<ExportFileResult, TeleHubError>(result);
-        }
+                if (string.Equals(request.Kind, "api", StringComparison.OrdinalIgnoreCase))
+                {
+                    var result = ExportApiLinks(items, sys, request.Format, request.UseBackupDomain ?? false);
+                    if (request.MarkExported ?? true)
+                    {
+                        accounts.MarkExported(items.Select(i => i.Id).ToList(), request.ExportNote);
+                    }
 
-        return Result.Failure<ExportFileResult, TeleHubError>(
-            TeleHubError.BadRequest("INVALID_EXPORT_KIND", "不支持的导出类型"));
+                    return Result.Success<ExportFileResult, TeleHubError>(result);
+                }
+
+                return Result.Failure<ExportFileResult, TeleHubError>(
+                    TeleHubError.BadRequest("INVALID_EXPORT_KIND", "不支持的导出类型"));
+            });
     }
 
     private static ExportFileResult ExportAccountsFile(IReadOnlyList<AccountEntity> items, string format)

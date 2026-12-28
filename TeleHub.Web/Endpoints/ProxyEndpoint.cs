@@ -55,19 +55,13 @@ internal sealed class ProxyEndpoint : ApiEndpointBase
             SettingsRepository settingsRepo,
             IDuckIpClient duckClient,
             CancellationToken ct) =>
-            ApiCommand.From(async token =>
-            {
-                var updated = settingsRepo.UpdateDuckIpSettingsResult(request);
-                if (updated.IsFailure)
+            ApiCommand.From(() => settingsRepo.UpdateDuckIpSettingsResult(request))
+                .Map(async (updated, token) =>
                 {
-                    return Result.Failure<DuckIpSettingsView, TeleHubError>(updated.Error);
-                }
-
-                var (circuitOpen, circuitReason) = duckClient.GetCircuitState();
-                var publicIp = await duckClient.GetServerPublicIpAsync(token).ConfigureAwait(false);
-                return Result.Success<DuckIpSettingsView, TeleHubError>(
-                    BuildDuckIpView(updated.Value, publicIp, circuitOpen, circuitReason));
-            })
+                    var (circuitOpen, circuitReason) = duckClient.GetCircuitState();
+                    var publicIp = await duckClient.GetServerPublicIpAsync(token).ConfigureAwait(false);
+                    return BuildDuckIpView(updated, publicIp, circuitOpen, circuitReason);
+                })
                 .Match(HttpOutcome.NoStoreJson, HttpOutcome.FromError)
                 .ExecuteAsync(ctx, ct));
     }
@@ -91,21 +85,30 @@ internal sealed class ProxyEndpoint : ApiEndpointBase
                 try
                 {
                     duckClient.ResetCircuit();
-                    var lease = await duckClient.AcquireVerifiedNodeAsync(settings, targetCountry, token).ConfigureAwait(false);
+                    var leaseResult = await duckClient.AcquireVerifiedNodeAsync(settings, targetCountry, token).ConfigureAwait(false);
                     sw.Stop();
-                    return Result.Success<DuckIpTestResponse, TeleHubError>(new DuckIpTestResponse(
-                        true,
-                        targetCountry,
-                        $"{lease.Proxy.Host}:{lease.Proxy.Port}",
-                        lease.ExitIp,
-                        lease.CountryCode,
-                        (int)sw.ElapsedMilliseconds,
-                        null));
+                    var elapsed = (int)sw.ElapsedMilliseconds;
+                    return Result.Success<DuckIpTestResponse, TeleHubError>(leaseResult.Match(
+                        lease => new DuckIpTestResponse(
+                            true,
+                            targetCountry,
+                            $"{lease.Proxy.Host}:{lease.Proxy.Port}",
+                            lease.ExitIp,
+                            lease.CountryCode,
+                            elapsed,
+                            null),
+                        err => new DuckIpTestResponse(
+                            false,
+                            targetCountry,
+                            null,
+                            null,
+                            null,
+                            elapsed,
+                            err.Detail ?? err.Title)));
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
                     sw.Stop();
-                    var detail = ex is TeleHubException tex ? (tex.Detail ?? tex.Title) : ex.Message;
                     return Result.Success<DuckIpTestResponse, TeleHubError>(new DuckIpTestResponse(
                         false,
                         targetCountry,
@@ -113,7 +116,7 @@ internal sealed class ProxyEndpoint : ApiEndpointBase
                         null,
                         null,
                         (int)sw.ElapsedMilliseconds,
-                        detail));
+                        ex.Message));
                 }
             })
                 .Match(HttpOutcome.NoStoreJson, HttpOutcome.FromError)

@@ -95,4 +95,44 @@ public sealed class ApiCommandTests
         Assert.Equal(429, ctx.Response.StatusCode);
         Assert.Equal("12", ctx.Response.Headers.RetryAfter.ToString());
     }
+
+    [Fact]
+    public async Task UnitResultFromSupportsNoContentAndErrorAsync()
+    {
+        var okCtx = CreateHttpContext();
+        var okResult = await ApiCommand.From(() => UnitResult.Success<TeleHubError>())
+            .Match(HttpOutcome.NoContent, HttpOutcome.FromError)
+            .ExecuteAsync(okCtx, CancellationToken.None);
+
+        await okResult.ExecuteAsync(okCtx);
+        Assert.Equal(204, okCtx.Response.StatusCode);
+
+        var errCtx = CreateHttpContext();
+        var errResult = await ApiCommand.From(() =>
+                UnitResult.Failure(TeleHubError.BadRequest("BAD_INPUT", "参数无效")))
+            .Match(HttpOutcome.NoContent, HttpOutcome.FromError)
+            .ExecuteAsync(errCtx, CancellationToken.None);
+
+        await errResult.ExecuteAsync(errCtx);
+        Assert.Equal(400, errCtx.Response.StatusCode);
+    }
+
+    [Fact]
+    public async Task ApiQueryCombinatorsChainCleanlyAsync()
+    {
+        var ctx = CreateHttpContext();
+        var tapped = 0;
+
+        var result = await ApiCommand.From(() => Result.Success<int, TeleHubError>(2))
+            .Ensure(v => v > 0, TeleHubError.BadRequest("NON_POSITIVE", "必须大于零"))
+            .Bind(v => Result.Success<int, TeleHubError>(v * 3))
+            .Tap(v => tapped = v)
+            .Map(v => new { Value = v })
+            .Match(HttpOutcome.Ok, HttpOutcome.FromError)
+            .ExecuteAsync(ctx, CancellationToken.None);
+
+        await result.ExecuteAsync(ctx);
+        Assert.Equal(200, ctx.Response.StatusCode);
+        Assert.Equal(6, tapped);
+    }
 }

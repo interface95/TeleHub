@@ -353,17 +353,3 @@ public sealed record ExportPullRecordsQuery(
     int? Minutes = null,
     string? Result = null,
     string? ActionType = null);
-
-public sealed class TeleHubException(
-    int statusCode,
-    string code,
-    string title,
-    string? detail = null,
-    int? retryAfterSeconds = null) : Exception(detail ?? title)
-{
-    public int StatusCode { get; } = statusCode;
-    public string Code { get; } = code;
-    public string Title { get; } = title;
-    public string? Detail { get; } = detail;
-    public int? RetryAfterSeconds { get; } = retryAfterSeconds;
-}

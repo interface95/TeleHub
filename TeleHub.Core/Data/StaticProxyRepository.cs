@@ -26,7 +26,7 @@ public sealed class StaticProxyRepository(TeleHubDb db, TimeProvider? timeProvid
         return list;
     }
 
-    public StaticProxyEntity? GetById(long id)
+    public Maybe<StaticProxyEntity> GetById(long id)
     {
         using var conn = db.OpenConnection();
         using var cmd = conn.CreateCommand();
@@ -37,30 +37,15 @@ public sealed class StaticProxyRepository(TeleHubDb db, TimeProvider? timeProvid
             """;
         cmd.Parameters.AddWithValue("@id", id);
         using var reader = cmd.ExecuteReader();
-        return reader.Read() ? ReadEntity(reader) : null;
-    }
-
-    public StaticProxyEntity Create(StaticProxyUpsertRequest request)
-    {
-        var result = CreateResult(request);
-        if (result.IsFailure)
-        {
-            throw new TeleHubException(result.Error.StatusCode, result.Error.Code, result.Error.Title, result.Error.Detail);
-        }
-
-        return result.Value;
+        return reader.Read() ? ReadEntity(reader) : Maybe<StaticProxyEntity>.None;
     }
 
     public Result<StaticProxyEntity, TeleHubError> CreateResult(StaticProxyUpsertRequest request)
     {
-        var validation = ValidateRequestResult(request);
-        if (validation.IsFailure)
+        return ValidateRequestResult(request).Bind(() =>
         {
-            return Result.Failure<StaticProxyEntity, TeleHubError>(validation.Error);
-        }
-
-        var clock = timeProvider ?? TimeProvider.System;
-        var now = clock.GetUtcNow().ToString("O");
+            var clock = timeProvider ?? TimeProvider.System;
+            var now = clock.GetUtcNow().ToString("O");
 
         using var conn = db.OpenConnection();
         using var cmd = conn.CreateCommand();
@@ -81,40 +66,28 @@ public sealed class StaticProxyRepository(TeleHubDb db, TimeProvider? timeProvid
         try
         {
             var id = Convert.ToInt64(cmd.ExecuteScalar());
-            return Result.Success<StaticProxyEntity, TeleHubError>(GetById(id)!);
+            return GetById(id).ToResult(TeleHubError.NotFound("PROXY_NOT_FOUND", "静态代理不存在"));
         }
         catch (SqliteException ex) when (ex.SqliteErrorCode == 19)
         {
             return Result.Failure<StaticProxyEntity, TeleHubError>(
                 TeleHubError.Conflict("DUPLICATE_PROXY_NAME", "已存在同名静态代理"));
         }
-    }
-
-    public StaticProxyEntity Update(long id, StaticProxyUpsertRequest request)
-    {
-        var result = UpdateResult(id, request);
-        if (result.IsFailure)
-        {
-            throw new TeleHubException(result.Error.StatusCode, result.Error.Code, result.Error.Title, result.Error.Detail);
-        }
-
-        return result.Value;
+        });
     }
 
     public Result<StaticProxyEntity, TeleHubError> UpdateResult(long id, StaticProxyUpsertRequest request)
     {
-        var validation = ValidateRequestResult(request);
-        if (validation.IsFailure)
+        return ValidateRequestResult(request).Bind(() =>
         {
-            return Result.Failure<StaticProxyEntity, TeleHubError>(validation.Error);
-        }
-
-        var existing = GetById(id);
-        if (existing is null)
+        var existingMaybe = GetById(id);
+        if (existingMaybe.HasNoValue)
         {
             return Result.Failure<StaticProxyEntity, TeleHubError>(
                 TeleHubError.NotFound("PROXY_NOT_FOUND", "静态代理不存在"));
         }
+
+        var existing = existingMaybe.Value;
 
         var expectedVersion = request.Version ?? existing.Version;
         var nextPassword = !string.IsNullOrWhiteSpace(request.Password) ? request.Password : existing.Password;
@@ -174,16 +147,8 @@ public sealed class StaticProxyRepository(TeleHubDb db, TimeProvider? timeProvid
         }
 
         tx.Commit();
-        return Result.Success<StaticProxyEntity, TeleHubError>(GetById(id)!);
-    }
-
-    public void Delete(long id)
-    {
-        var result = DeleteResult(id);
-        if (result.IsFailure)
-        {
-            throw new TeleHubException(result.Error.StatusCode, result.Error.Code, result.Error.Title, result.Error.Detail);
-        }
+        return GetById(id).ToResult(TeleHubError.NotFound("PROXY_NOT_FOUND", "静态代理不存在"));
+        });
     }
 
     public Result<bool, TeleHubError> DeleteResult(long id)

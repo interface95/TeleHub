@@ -24,7 +24,7 @@ public sealed class AdminAuthRepository(TeleHubDb db, TimeProvider? timeProvider
         return count > 0;
     }
 
-    public AdminCredentialRecord? GetCredential()
+    public Maybe<AdminCredentialRecord> GetCredential()
     {
         using var conn = db.OpenConnection();
         using var cmd = conn.CreateCommand();
@@ -35,7 +35,7 @@ public sealed class AdminAuthRepository(TeleHubDb db, TimeProvider? timeProvider
         using var reader = cmd.ExecuteReader();
         if (!reader.Read())
         {
-            return null;
+            return Maybe<AdminCredentialRecord>.None;
         }
 
         return new AdminCredentialRecord(
@@ -43,17 +43,6 @@ public sealed class AdminAuthRepository(TeleHubDb db, TimeProvider? timeProvider
             reader.GetString(1),
             DateTimeOffset.Parse(reader.GetString(2)),
             DateTimeOffset.Parse(reader.GetString(3)));
-    }
-
-    public string InitializePassword(string password)
-    {
-        var result = InitializePasswordResult(password);
-        if (result.IsFailure)
-        {
-            throw new TeleHubException(result.Error.StatusCode, result.Error.Code, result.Error.Title, result.Error.Detail);
-        }
-
-        return result.Value;
     }
 
     public Result<string, TeleHubError> InitializePasswordResult(string password)
@@ -90,26 +79,11 @@ public sealed class AdminAuthRepository(TeleHubDb db, TimeProvider? timeProvider
         return Result.Success<string, TeleHubError>(stamp);
     }
 
-    public string? VerifyPassword(string password)
+    public Maybe<string> VerifyPassword(string password)
     {
-        var record = GetCredential();
-        if (record is null)
-        {
-            return null;
-        }
-
-        return VerifyPasswordHash(password, record.PasswordHash) ? record.SecurityStamp : null;
-    }
-
-    public string ChangePassword(string currentPassword, string newPassword)
-    {
-        var result = ChangePasswordResult(currentPassword, newPassword);
-        if (result.IsFailure)
-        {
-            throw new TeleHubException(result.Error.StatusCode, result.Error.Code, result.Error.Title, result.Error.Detail);
-        }
-
-        return result.Value;
+        return GetCredential()
+            .Where(record => VerifyPasswordHash(password, record.PasswordHash))
+            .Map(record => record.SecurityStamp);
     }
 
     public Result<string, TeleHubError> ChangePasswordResult(string currentPassword, string newPassword)
@@ -120,12 +94,14 @@ public sealed class AdminAuthRepository(TeleHubDb db, TimeProvider? timeProvider
                 TeleHubError.BadRequest("INVALID_PASSWORD", "新密码不符合长度要求", "新密码长度须在 12 到 128 位之间"));
         }
 
-        var record = GetCredential();
-        if (record is null)
+        var recordMaybe = GetCredential();
+        if (recordMaybe.HasNoValue)
         {
             return Result.Failure<string, TeleHubError>(
                 TeleHubError.Unauthorized("NOT_INITIALIZED", "尚未初始化管理员密码"));
         }
+
+        var record = recordMaybe.Value;
 
         if (!VerifyPasswordHash(currentPassword, record.PasswordHash))
         {

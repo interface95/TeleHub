@@ -23,13 +23,9 @@ public sealed class PreExportCheckService(
         string callerIp,
         CancellationToken ct)
     {
-        if (targets.Count == 0)
-        {
-            return Result.Failure<PreExportCheckResponse, TeleHubError>(
-                TeleHubError.BadRequest("EMPTY_TARGETS", "请至少选择一个账号"));
-        }
-
-        var targetsResult = accounts.GetByTargetsResult(targets);
+        var targetsResult = Result.Success<IReadOnlyList<TargetItem>, TeleHubError>(targets)
+            .Ensure(t => t.Count > 0, TeleHubError.BadRequest("EMPTY_TARGETS", "请至少选择一个账号"))
+            .Bind(accounts.GetByTargetsResult);
         if (targetsResult.IsFailure)
         {
             return Result.Failure<PreExportCheckResponse, TeleHubError>(targetsResult.Error);
@@ -91,7 +87,7 @@ public sealed class PreExportCheckService(
         }
 
         await using var accountLock = await mutexRegistry.AcquireAsync(account.Id, ct).ConfigureAwait(false);
-        account = accounts.GetById(account.Id) ?? account;
+        account = accounts.GetById(account.Id).GetValueOrDefault(account);
 
         if (account.SessionPayload is not { } session)
         {
@@ -102,23 +98,21 @@ public sealed class PreExportCheckService(
                 false, "invalid", "会话数据缺失", now);
         }
 
-        ProxyEndpoint proxy;
-        try
-        {
-            proxy = await AcquireProxyForCheckAsync(account, ct).ConfigureAwait(false);
-        }
-        catch (Exception ex)
+        var proxyResult = await AcquireProxyForCheckAsync(account, ct).ConfigureAwait(false);
+        if (proxyResult.IsFailure)
         {
             sw.Stop();
-            var detail = ex is TeleHubException tex ? (tex.Detail ?? tex.Title) : ex.Message;
+            var detail = proxyResult.Error.Detail ?? proxyResult.Error.Title;
             pullRecords.Insert(new PullRecordInsert(
                 account.Guid, account.Name, account.Phone, PullActionType.PreExportCheck,
-                PullResultKind.Error, null, "PROXY_UNAVAILABLE", detail,
+                PullResultKind.Error, null, proxyResult.Error.Code, detail,
                 callerIp, null, account.CountryCode, false, (int)sw.ElapsedMilliseconds));
             return new PreExportCheckItemDto(
                 account.Id, account.Version, account.Guid, account.Name,
                 false, "invalid", detail, clock.GetUtcNow());
         }
+
+        var proxy = proxyResult.Value;
 
         var check = await telegramInspector.CheckHealthAsync(session, proxy, ct).ConfigureAwait(false);
         sw.Stop();
@@ -154,23 +148,33 @@ public sealed class PreExportCheckService(
             clock.GetUtcNow());
     }
 
-    private async Task<ProxyEndpoint> AcquireProxyForCheckAsync(AccountEntity account, CancellationToken ct)
+    private async Task<Result<ProxyEndpoint, TeleHubError>> AcquireProxyForCheckAsync(AccountEntity account, CancellationToken ct)
     {
-        if (account.StaticProxyId is { } staticId && staticProxies.GetById(staticId) is { Enabled: true } staticProxy)
+        if (account.StaticProxyId is { } staticId
+            && staticProxies.GetById(staticId) is { HasValue: true, Value: { Enabled: true } staticProxy })
         {
-            return new ProxyEndpoint(
+            return Result.Success<ProxyEndpoint, TeleHubError>(new ProxyEndpoint(
                 staticProxy.Protocol, staticProxy.Host, staticProxy.Port,
-                staticProxy.Username, staticProxy.Password, staticProxy.Host, account.CountryCode);
+                staticProxy.Username, staticProxy.Password, staticProxy.Host, account.CountryCode));
         }
 
         var duck = settingsRepo.GetDuckIpSettings();
-        var targetCountry = CountryDialCatalog.ResolveTargetCountry(duck.CountryCode, account.CountryCode);
-        if (!CountryDialCatalog.TryValidatePhoneMatchesCountry(account.Phone, targetCountry, out var matchError))
+        var countryResult = CountryDialCatalog.ResolveTargetCountry(duck.CountryCode, account.CountryCode);
+        if (countryResult.IsFailure)
         {
-            throw new TeleHubException(400, "COUNTRY_MISMATCH", "国家校验未通过", matchError);
+            return Result.Failure<ProxyEndpoint, TeleHubError>(
+                TeleHubError.BadRequest("COUNTRY_MISMATCH", "国家校验未通过", countryResult.Error));
         }
 
-        var lease = await duckIpPool.AcquireAsync(duck, targetCountry, forceRefresh: false, ct).ConfigureAwait(false);
-        return lease.Proxy;
+        var targetCountry = countryResult.Value;
+        var matchResult = CountryDialCatalog.ValidatePhoneMatchesCountry(account.Phone, targetCountry);
+        if (matchResult.IsFailure)
+        {
+            return Result.Failure<ProxyEndpoint, TeleHubError>(
+                TeleHubError.BadRequest("COUNTRY_MISMATCH", "国家校验未通过", matchResult.Error));
+        }
+
+        var leaseResult = await duckIpPool.AcquireAsync(duck, targetCountry, forceRefresh: false, ct).ConfigureAwait(false);
+        return leaseResult.Map(lease => lease.Proxy);
     }
 }

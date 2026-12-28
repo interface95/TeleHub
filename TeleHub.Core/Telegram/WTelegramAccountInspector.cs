@@ -134,7 +134,7 @@ public sealed class WTelegramAccountInspector : ITelegramAccountInspector
                 continue;
             }
 
-            if (TelegramCodeParser.TryExtract(msg.Text) is not null)
+            if (TelegramCodeParser.Extract(msg.Text).HasValue)
             {
                 return true;
             }

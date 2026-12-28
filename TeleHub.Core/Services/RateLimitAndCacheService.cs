@@ -12,20 +12,6 @@ public sealed class RateLimitAndCacheService(TimeProvider? timeProvider = null)
     private readonly ConcurrentDictionary<long, AccountPullTracker> _accountTrackers = new();
     private readonly ConcurrentDictionary<long, CachedPullEntry> _pullCache = new();
 
-    public void EnsureLoginNotLocked(string callerIp)
-    {
-        var check = CheckLoginNotLockedResult(callerIp);
-        if (check.IsFailure)
-        {
-            throw new TeleHubException(
-                check.Error.StatusCode,
-                check.Error.Code,
-                check.Error.Title,
-                check.Error.Detail,
-                check.Error.RetryAfterSeconds);
-        }
-    }
-
     public UnitResult<TeleHubError> CheckLoginNotLockedResult(string callerIp)
     {
         var clock = timeProvider ?? TimeProvider.System;
@@ -72,20 +58,6 @@ public sealed class RateLimitAndCacheService(TimeProvider? timeProvider = null)
         _loginFailures.TryRemove(callerIp, out _);
     }
 
-    public void EnsurePublicEndpointNotAbused(string callerIp)
-    {
-        var check = CheckPublicEndpointNotAbusedResult(callerIp);
-        if (check.IsFailure)
-        {
-            throw new TeleHubException(
-                check.Error.StatusCode,
-                check.Error.Code,
-                check.Error.Title,
-                check.Error.Detail,
-                check.Error.RetryAfterSeconds);
-        }
-    }
-
     public UnitResult<TeleHubError> CheckPublicEndpointNotAbusedResult(string callerIp)
     {
         if (!_publicProbeCounters.TryGetValue(callerIp, out var counter))
@@ -123,23 +95,23 @@ public sealed class RateLimitAndCacheService(TimeProvider? timeProvider = null)
         }
     }
 
-    public CodePullResponse? TryGetCachedCode(long accountId, int cacheSeconds)
+    public Maybe<CodePullResponse> TryGetCachedCode(long accountId, int cacheSeconds)
     {
         if (cacheSeconds <= 0)
         {
-            return null;
+            return Maybe<CodePullResponse>.None;
         }
 
         var clock = timeProvider ?? TimeProvider.System;
         if (!_pullCache.TryGetValue(accountId, out var entry))
         {
-            return null;
+            return Maybe<CodePullResponse>.None;
         }
 
         if (clock.GetUtcNow() - entry.CachedAt > TimeSpan.FromSeconds(cacheSeconds))
         {
             _pullCache.TryRemove(accountId, out _);
-            return null;
+            return Maybe<CodePullResponse>.None;
         }
 
         return entry.Response with { CacheHit = true };
@@ -159,20 +131,6 @@ public sealed class RateLimitAndCacheService(TimeProvider? timeProvider = null)
     public void InvalidateAccountCache(long accountId)
     {
         _pullCache.TryRemove(accountId, out _);
-    }
-
-    public void CheckAndRecordAccountPullRate(long accountId, SystemSettingsEntity settings)
-    {
-        var check = CheckAndRecordAccountPullRateResult(accountId, settings);
-        if (check.IsFailure)
-        {
-            throw new TeleHubException(
-                check.Error.StatusCode,
-                check.Error.Code,
-                check.Error.Title,
-                check.Error.Detail,
-                check.Error.RetryAfterSeconds);
-        }
     }
 
     public UnitResult<TeleHubError> CheckAndRecordAccountPullRateResult(long accountId, SystemSettingsEntity settings)

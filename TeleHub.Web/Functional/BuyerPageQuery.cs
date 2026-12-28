@@ -74,9 +74,9 @@ public sealed class BuyerPageQuery(
             bypassPublicSwitch: false,
             ct).ConfigureAwait(false);
 
-        return pulled.Match(
-            data => Result.Success<BuyerPageModel, BuyerPageError>(new BuyerPageModel(account, sys, data, null, 200)),
-            err => Result.Failure<BuyerPageModel, BuyerPageError>(new BuyerPageError(account, sys, err)));
+        return pulled
+            .Map(data => new BuyerPageModel(account, sys, data, null, 200))
+            .MapError(err => new BuyerPageError(account, sys, err));
     }
 
     private static (int StatusCode, string? Message) GetStaticBanner(AccountEntity account, SystemSettingsEntity sys)

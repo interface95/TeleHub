@@ -2,6 +2,7 @@ using System.Buffers;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using CSharpFunctionalExtensions;
 using TeleHub.Core.Models;
 
 namespace TeleHub.Core.Sessions;
@@ -18,16 +19,15 @@ internal sealed record ParsedAccountMetadata(
 
 internal static class AccountMetadataJsonParser
 {
-    public static bool TryParse(ReadOnlySpan<byte> jsonBytes, out ParsedAccountMetadata? metadata)
+    public static Maybe<ParsedAccountMetadata> Parse(ReadOnlySpan<byte> jsonBytes)
     {
-        metadata = null;
         try
         {
             using var doc = JsonDocument.Parse(jsonBytes.ToArray());
             var root = doc.RootElement;
             if (root.ValueKind != JsonValueKind.Object)
             {
-                return false;
+                return Maybe<ParsedAccountMetadata>.None;
             }
 
             var rawPhone = ReadString(root, "phone_with_plus", "phone", "session_file");
@@ -73,7 +73,7 @@ internal static class AccountMetadataJsonParser
                 perfCat,
                 initParamsJson);
 
-            metadata = new ParsedAccountMetadata(
+            return Maybe.From(new ParsedAccountMetadata(
                 phoneDigits,
                 userId,
                 apiId,
@@ -81,12 +81,11 @@ internal static class AccountMetadataJsonParser
                 twoFa,
                 explicitCountry,
                 displayName,
-                profile);
-            return true;
+                profile));
         }
         catch (JsonException)
         {
-            return false;
+            return Maybe<ParsedAccountMetadata>.None;
         }
     }
 

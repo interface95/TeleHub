@@ -13,31 +13,6 @@ public sealed class ExceptionHandlingMiddleware(
         {
             await next(context).ConfigureAwait(false);
         }
-        catch (TeleHubException ex)
-        {
-            if (context.Response.HasStarted)
-            {
-                throw;
-            }
-
-            context.Response.StatusCode = ex.StatusCode;
-            if (ex.RetryAfterSeconds is > 0)
-            {
-                context.Response.Headers.RetryAfter = ex.RetryAfterSeconds.Value.ToString();
-                context.Response.Headers.CacheControl = "no-store";
-            }
-
-            await context.Response.WriteAsJsonAsync(
-                new ProblemResponse(
-                    ex.StatusCode,
-                    ex.Title,
-                    ex.Detail,
-                    ex.Code,
-                    context.TraceIdentifier,
-                    ex.RetryAfterSeconds),
-                AppJsonSerializerContext.Default.ProblemResponse,
-                contentType: "application/problem+json").ConfigureAwait(false);
-        }
         catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
         {
             if (!context.Response.HasStarted)

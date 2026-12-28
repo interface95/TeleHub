@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using CSharpFunctionalExtensions;
 using TeleHub.Core.Models;
 
 namespace TeleHub.Core.Telegram;
@@ -21,11 +22,11 @@ public static partial class TelegramCodeParser
         "вход с нового устройства",
     ];
 
-    public static ParsedTelegramCode? TryExtract(string? text)
+    public static Maybe<ParsedTelegramCode> Extract(string? text)
     {
         if (string.IsNullOrWhiteSpace(text))
         {
-            return null;
+            return Maybe<ParsedTelegramCode>.None;
         }
 
         var trimmed = text.Trim();
@@ -37,7 +38,7 @@ public static partial class TelegramCodeParser
             var webCode = webMatch.Groups["code"].Value.Trim();
             if (webCode.Length is >= 5 and <= 16)
             {
-                return new ParsedTelegramCode(webCode, TelegramCodeType.WebLoginCode);
+                return Maybe.From(new ParsedTelegramCode(webCode, TelegramCodeType.WebLoginCode));
             }
         }
 
@@ -45,7 +46,7 @@ public static partial class TelegramCodeParser
         var appMatch = AppLoginCodeRegex().Match(trimmed);
         if (appMatch.Success)
         {
-            return new ParsedTelegramCode(appMatch.Groups["code"].Value, TelegramCodeType.AppLoginCode);
+            return Maybe.From(new ParsedTelegramCode(appMatch.Groups["code"].Value, TelegramCodeType.AppLoginCode));
         }
 
         // 3. 若整条消息仅包含登录提醒而无验证码关键词，直接拒绝
@@ -53,11 +54,11 @@ public static partial class TelegramCodeParser
         {
             if (trimmed.Contains(marker, StringComparison.OrdinalIgnoreCase))
             {
-                return null;
+                return Maybe<ParsedTelegramCode>.None;
             }
         }
 
-        return null;
+        return Maybe<ParsedTelegramCode>.None;
     }
 
     [GeneratedRegex(

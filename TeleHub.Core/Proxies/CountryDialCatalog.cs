@@ -1,3 +1,5 @@
+using CSharpFunctionalExtensions;
+
 namespace TeleHub.Core.Proxies;
 
 public static class CountryDialCatalog
@@ -152,7 +154,7 @@ public static class CountryDialCatalog
     public static bool IsTwoLetterAsciiUpper(string? code) =>
         code is { Length: 2 } && char.IsAsciiLetterUpper(code[0]) && char.IsAsciiLetterUpper(code[1]);
 
-    public static string ResolveTargetCountry(string? configuredCountryCode, string? accountCountryCode)
+    public static Result<string, string> ResolveTargetCountry(string? configuredCountryCode, string? accountCountryCode)
     {
         var configured = (configuredCountryCode ?? "").Trim().ToUpperInvariant();
         var account = (accountCountryCode ?? "").Trim().ToUpperInvariant();
@@ -161,39 +163,37 @@ public static class CountryDialCatalog
         {
             if (!IsTwoLetterAsciiUpper(account))
             {
-                throw new InvalidOperationException("账号未识别归属国家代码，无法在 AUTO 模式下匹配达可云代理国家");
+                return Result.Failure<string, string>("账号未识别归属国家代码，无法在 AUTO 模式下匹配达可云代理国家");
             }
 
-            return account;
+            return Result.Success<string, string>(account);
         }
 
         if (!IsTwoLetterAsciiUpper(configured))
         {
-            throw new InvalidOperationException("达可云代理国家代码须为 AUTO 或两位大写国家代码");
+            return Result.Failure<string, string>("达可云代理国家代码须为 AUTO 或两位大写国家代码");
         }
 
         if (IsTwoLetterAsciiUpper(account) && !string.Equals(account, configured, StringComparison.Ordinal))
         {
-            throw new InvalidOperationException(
+            return Result.Failure<string, string>(
                 $"账号归属国家 {account} 与达可云手动指定国家 {configured} 不一致，已拦截");
         }
 
-        return configured;
+        return Result.Success<string, string>(configured);
     }
 
-    public static bool TryValidatePhoneMatchesCountry(string? phoneNumber, string proxyCountryCode, out string errorMessage)
+    public static UnitResult<string> ValidatePhoneMatchesCountry(string? phoneNumber, string proxyCountryCode)
     {
         if (!IsTwoLetterAsciiUpper(proxyCountryCode))
         {
-            errorMessage = $"达可云代理国家代码无效：{proxyCountryCode}";
-            return false;
+            return UnitResult.Failure($"达可云代理国家代码无效：{proxyCountryCode}");
         }
 
         var digits = NormalizePhoneDigits(phoneNumber);
         if (digits.Length < 7)
         {
-            errorMessage = "账号手机号格式无效，无法核验国际区号";
-            return false;
+            return UnitResult.Failure("账号手机号格式无效，无法核验国际区号");
         }
 
         if (CountryDialPrefixes.TryGetValue(proxyCountryCode, out var expectedPrefixes))
@@ -202,14 +202,12 @@ public static class CountryDialCatalog
             {
                 if (digits.StartsWith(prefix, StringComparison.Ordinal))
                 {
-                    errorMessage = "";
-                    return true;
+                    return UnitResult.Success<string>();
                 }
             }
 
             var expectedDisplay = string.Join(" / ", expectedPrefixes.Select(p => "+" + p));
-            errorMessage = $"账号手机号 +{digits} 与达可云代理国家 {proxyCountryCode}（期望区号 {expectedDisplay}）不匹配，已拦截";
-            return false;
+            return UnitResult.Failure($"账号手机号 +{digits} 与达可云代理国家 {proxyCountryCode}（期望区号 {expectedDisplay}）不匹配，已拦截");
         }
 
         foreach (var (otherCountry, prefixes) in CountryDialPrefixes)
@@ -228,23 +226,20 @@ public static class CountryDialCatalog
 
                 if (digits.StartsWith(prefix, StringComparison.Ordinal))
                 {
-                    errorMessage = $"账号手机号 +{digits} 命中 {otherCountry} 区号（+{prefix}），与达可云代理国家 {proxyCountryCode} 不匹配，已拦截";
-                    return false;
+                    return UnitResult.Failure($"账号手机号 +{digits} 命中 {otherCountry} 区号（+{prefix}），与达可云代理国家 {proxyCountryCode} 不匹配，已拦截");
                 }
             }
         }
 
-        errorMessage = "";
-        return true;
+        return UnitResult.Success<string>();
     }
 
-    public static bool TryInferCountryFromPhone(string? phoneNumber, out string countryCode)
+    public static Maybe<string> InferCountryFromPhone(string? phoneNumber)
     {
         var digits = NormalizePhoneDigits(phoneNumber);
         if (digits.Length < 7)
         {
-            countryCode = "";
-            return false;
+            return Maybe<string>.None;
         }
 
         var bestCountry = "";
@@ -268,18 +263,15 @@ public static class CountryDialCatalog
 
         if (bestPrefixLen == 1 && bestCountry == "RU" && digits.Length >= 2 && digits[1] is '6' or '7')
         {
-            countryCode = "KZ";
-            return true;
+            return Maybe.From("KZ");
         }
 
         if (bestPrefixLen > 0)
         {
-            countryCode = bestCountry;
-            return true;
+            return Maybe.From(bestCountry);
         }
 
-        countryCode = "";
-        return false;
+        return Maybe<string>.None;
     }
 
     private static string NormalizePhoneDigits(string? phoneNumber)
