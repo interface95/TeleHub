@@ -838,11 +838,11 @@ function stockSummaryPanel() {
   const table = element('table', 'stock-grid');
   const thead = document.createElement('thead');
   const headRow = document.createElement('tr');
-  for (const col of ['国家', '可售现货', '在库未测', '已出库', '总计']) headRow.append(element('th', '', col));
+  for (const col of ['序号', '国家', '可售现货', '在库未测', '已出库', '总计']) headRow.append(element('th', '', col));
   thead.append(headRow);
   table.append(thead);
   const tbody = document.createElement('tbody');
-  for (const r of rows) {
+  for (const [index, r] of rows.entries()) {
     const tr = element('tr', 'clickable');
     tr.title = '点击一键筛选 ' + r.country + ' 在库可接码现货';
     tr.onclick = () => {
@@ -856,6 +856,7 @@ function stockSummaryPanel() {
     };
     const label = countryChoices.find(([c]) => c === r.country)?.[1] || r.country;
     tr.append(
+      element('td', 'record-number', String(index + 1)),
       element('td', '', label),
       element('td', 'stock-ready-num', String(r.readyInStock)),
       element('td', '', String(r.idleInStock)),
@@ -988,7 +989,7 @@ window.addEventListener('scroll', () => {
   if (menuTrigger && window.scrollY !== menuScrollY) closeAccountMenu();
 });
 
-function row(account) {
+function row(account, number) {
   const tr = element('tr');
   const check = element('input');
   check.type = 'checkbox';
@@ -1025,7 +1026,9 @@ function row(account) {
     lastWrap.append(document.createElement('br'), element('span', 'code-pill', account.lastCode));
   }
 
-  for (const item of [check, identity(account), guidBlock(account), element('span', '', account.group), statusWrap, lastWrap, actions]) {
+  tr.insertCell().append(check);
+  tr.append(element('td', 'record-number', String(number)));
+  for (const item of [identity(account), guidBlock(account), element('span', '', account.group), statusWrap, lastWrap, actions]) {
     const td = tr.insertCell();
     td.append(item);
   }
@@ -1074,7 +1077,8 @@ function render() {
   const size = Number($('#size').value);
   const count = Math.ceil(filtered.length / size);
   page = Math.min(page, count || 1);
-  visible = filtered.slice((page - 1) * size, page * size);
+  const offset = (page - 1) * size;
+  visible = filtered.slice(offset, offset + size);
   for (const account of selected) {
     if (!filtered.includes(account)) selected.delete(account);
   }
@@ -1086,7 +1090,7 @@ function render() {
   for (const select of document.querySelectorAll('.box select')) {
     select.parentElement.querySelector('span').textContent = select.selectedOptions[0].text;
   }
-  $('tbody').replaceChildren(...visible.map(row));
+  $('tbody').replaceChildren(...visible.map((account, index) => row(account, offset + index + 1)));
   $('#empty').hidden = filtered.length > 0;
   $('#empty-label').textContent = accounts.length ? '没有匹配的账号' : '暂无账号';
   $('#reset').textContent = accounts.length ? '清除筛选' : '导入 Session';
@@ -1284,6 +1288,77 @@ function details(account) {
   openPanel('账号详情', identity(account), info, editGrid, actions);
 }
 
+function demoLimitPanel(account) {
+  const id = account?.guid;
+  const limits = readDemoLimits(id);
+  const form = element('form', 'demo-limits');
+  const fields = element('div', 'detail-edit-grid');
+
+  function limitInput(label, value) {
+    const field = element('label', 'field');
+    const input = element('input', 'box');
+    input.type = 'number';
+    input.required = true;
+    input.min = '0';
+    input.max = String(Number.MAX_SAFE_INTEGER);
+    input.value = String(value);
+    field.append(element('span', '', label), input);
+    fields.append(field);
+    return input;
+  }
+
+  const codes = limitInput('获取验证码次数上限', limits.codes);
+  const files = limitInput('下载文件次数上限', limits.files);
+  function save(values) {
+    try {
+      if (values) localStorage.setItem(demoLimitKey(id), JSON.stringify(values));
+      else localStorage.removeItem(demoLimitKey(id));
+    } catch {
+      announce('保存失败，请允许浏览器使用本地存储');
+      return;
+    }
+    if (!account) updateDemoSummary();
+    $('dialog').close();
+    announce(values ? '已保存演示次数上限' : '此地址已恢复使用默认次数');
+  }
+
+  const actions = dialogActions(element('button', 'primary', '保存设置'));
+  actions.firstElementChild.type = 'button';
+  if (account) {
+    const reset = button('使用默认值', () => save(null), 'link');
+    reset.type = 'button';
+    actions.prepend(reset);
+  }
+  form.onsubmit = event => {
+    event.preventDefault();
+    save({ codes: Number(codes.value), files: Number(files.value) });
+  };
+  form.append(fields, element('p', 'subnote', '填 0 停用对应操作。修改上限会保留已用次数。'), actions);
+  const scope = account
+    ? account.name + ' · ' + shortGuid(id) + '，仅设置这个演示地址。'
+    : '适用于当前浏览器中所有未单独设置次数的演示地址。';
+  openPanel(account ? '次数设置' : '默认次数设置', element('p', '', scope), form);
+  codes.focus();
+}
+
+function demoAddress(account) {
+  const cell = element('div', 'record-access');
+  const link = element('a', 'link');
+  link.href = 'access-preview.html#guid=' + encodeURIComponent(account.guid);
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  link.title = link.href;
+  link.setAttribute('aria-label', '打开 ' + account.name + ' 的演示页（新窗口）');
+  link.append(icon('link'), element('span', '', '打开'));
+  const copy = button('', () => copyText(link.href, '已复制演示访问地址'), 'copy', 'copy');
+  copy.title = '复制访问地址';
+  copy.setAttribute('aria-label', '复制 ' + account.name + ' 的演示访问地址');
+  const limits = button('次数设置', () => demoLimitPanel(account), 'edit-limits');
+  limits.setAttribute('aria-label', account.name + ' 的次数设置');
+  cell.append(link, copy, limits);
+  return cell;
+}
+
 function renderHistory() {
   const result = $('#result');
   const actionType = $('#record-action');
@@ -1330,28 +1405,32 @@ function renderHistory() {
     downloadFile('TeleHub-pull-records-' + matches.length, 'csv', lines.join('\r\n') + '\r\n');
     announce('已导出 ' + matches.length + ' 条对账拉取记录 CSV');
   }, 'link');
-  exportRecBtn.style.marginLeft = 'auto';
+  const defaultsButton = button('默认次数', () => demoLimitPanel(), 'link', 'settings');
+  defaultsButton.style.marginLeft = 'auto';
   exportRecBtn.disabled = !matches.length;
-  sumEl.append(exportRecBtn);
+  sumEl.append(defaultsButton, exportRecBtn);
   const sizePicker = $('#record-size');
   const size = Number(sizePicker.value);
   sizePicker.parentElement.querySelector('span').textContent = sizePicker.selectedOptions[0].text;
   const count = Math.ceil(matches.length / size);
   recordPage = Math.min(recordPage, count || 1);
-  const rows = matches.slice((recordPage - 1) * size, recordPage * size);
-  historyAccount = rows.find(item => accounts.includes(item.account))?.account;
-  $('#records').replaceChildren(...rows.map(item => {
+  const offset = (recordPage - 1) * size;
+  const rows = matches.slice(offset, offset + size);
+  const byGuid = new Map(accounts.map(account => [account.guid, account]));
+  historyAccount = rows.map(item => byGuid.get(item.account.guid)).find(Boolean);
+  $('#records').replaceChildren(...rows.map((item, index) => {
     const line = element('div', 'entry');
-    const isAlive = accounts.includes(item.account);
-    const idCol = isAlive ? element('button', 'record-account-btn') : element('div');
-    if (isAlive) {
+    const number = element('span', 'record-number', String(offset + index + 1));
+    const current = byGuid.get(item.account.guid);
+    const idCol = current ? element('button', 'record-account-btn') : element('div');
+    if (current) {
       idCol.type = 'button';
       idCol.title = '点击查看该账号详情与复查';
-      idCol.onclick = () => details(item.account);
+      idCol.onclick = () => details(current);
     }
-    idCol.append(identity(item.account));
+    idCol.append(identity(current || item.account));
     const guidCol = element('div');
-    guidCol.append(guidBlock(item.account));
+    guidCol.append(guidBlock(current || item.account));
     if (item.proxyLabel) {
       guidCol.append(element('div', 'status-sub', item.proxyLabel));
     } else if (item.proxyExitIp) {
@@ -1364,7 +1443,8 @@ function renderHistory() {
 
     const timeCol = element('div');
     timeCol.append(element('time', '', timestamp(item.at)), element('div', 'status-sub', item.callerIp + ' · ' + item.durationMs + 'ms'));
-    line.append(idCol, guidCol, resCol, timeCol);
+    const address = current ? demoAddress(current) : element('span', 'record-access muted', '已失效');
+    line.append(number, idCol, guidCol, resCol, timeCol, address);
     return line;
   }));
   if (!matches.length) {
@@ -1749,22 +1829,57 @@ function syncDuckIpForm() {
   $('#duck-pt').value = String(duckIpConfig.productType);
 }
 
+const duckIpToggle = $('#duckip-toggle');
+const duckIpFields = $('#duckip-config');
+const duckIpHealth = $('#duckip-health');
+let healthBeforeEdit;
+let duckIpTestTimer;
+
+function setDuckIpEditing(editing, { saved = false } = {}) {
+  if (editing) {
+    healthBeforeEdit = duckIpHealth.textContent;
+  } else if (!duckIpFields.hidden && !saved) {
+    clearTimeout(duckIpTestTimer);
+    $('#duckip-result').hidden = true;
+    duckIpHealth.textContent = healthBeforeEdit;
+  }
+
+  if (!editing) syncDuckIpForm();
+  duckIpFields.hidden = !editing;
+  $('#duckip-save').hidden = !editing;
+  duckIpToggle.setAttribute('aria-expanded', String(editing));
+  duckIpToggle.className = editing ? 'box' : 'primary';
+  duckIpToggle.replaceChildren(icon(editing ? 'close' : 'settings'), editing ? '取消' : '设置');
+}
+
+duckIpToggle.onclick = () => setDuckIpEditing(duckIpFields.hidden);
+
 $('#duckip-save').onclick = () => {
   const apiBase = $('#duck-api').value.trim();
   if (!/^https?:\/\//i.test(apiBase) || apiBase.includes('@')) {
     announce('提取接口仅允许 http/https，且禁止在 URL 中携带凭据');
+    $('#duck-api').focus();
     return;
   }
+  const invalidField = duckIpFields.querySelector(':invalid');
+  if (invalidField) {
+    invalidField.reportValidity();
+    return;
+  }
+
   duckIpConfig.apiBase = apiBase;
   duckIpConfig.appKey = $('#duck-key').value.trim();
   duckIpConfig.countryCode = $('#duck-country').value;
   duckIpConfig.rotationMode = $('#duck-rotation').value;
   duckIpConfig.lifeMinutes = Math.max(5, Math.min(1440, Number($('#duck-life').value) || 30));
   duckIpConfig.productType = Math.max(1, Number($('#duck-pt').value) || 9);
+  setDuckIpEditing(false, { saved: true });
+  duckIpToggle.focus();
   announce('已保存达可云代理通道配置');
 };
 
 $('#duckip-test').onclick = () => {
+  clearTimeout(duckIpTestTimer);
   const box = $('#duckip-result');
   const key = $('#duck-key').value.trim();
   const target = $('#duck-country').value === 'AUTO' ? 'US' : $('#duck-country').value;
@@ -1772,18 +1887,18 @@ $('#duckip-test').onclick = () => {
   if (!key) {
     box.className = 'duckip-result fail';
     box.textContent = '测试阻断：达可云 AppKey 为空。已触发全局熔断拦截，绝不回退本机直连 IP。';
-    $('#duckip-health').textContent = '已熔断（AppKey 未配置）';
+    duckIpHealth.textContent = '已熔断（AppKey 未配置）';
     return;
   }
   box.className = 'duckip-result';
   box.textContent = '正在排队通过 250ms 全局节流锁向达可云提取 ' + target + ' 住宅 SOCKS5 节点，并核验真实出口归属地…';
-  setTimeout(() => {
+  duckIpTestTimer = setTimeout(() => {
     const exitIp = countryExitIps[target] || '69.164.218.41';
     const port = 10000 + Math.floor(Math.random() * 40000);
     const ms = 640 + Math.floor(Math.random() * 420);
     box.className = 'duckip-result ok';
     box.textContent = '提取与国家核验通过：SOCKS5 节点 ' + exitIp + ':' + port + ' ｜ 实测出口 IP ' + exitIp + '（' + target + '，匹配目标国家）｜ 耗时 ' + ms + 'ms ｜ 有效期 ' + ($('#duck-life').value || 30) + ' 分钟';
-    $('#duckip-health').textContent = '正常（未熔断）';
+    duckIpHealth.textContent = '正常（未熔断）';
   }, 450);
 };
 
@@ -1793,12 +1908,11 @@ const proxies = [
 ];
 
 function renderProxies() {
-  syncDuckIpForm();
   const enabled = proxies.filter(proxy => proxy.enabled).length;
   $('#proxy-count').textContent = '共 ' + proxies.length + ' 个静态代理';
   $('#enabled-count').textContent = enabled + ' 已启用';
   $('#disabled-count').textContent = (proxies.length - enabled) + ' 已停用';
-  $('#nodes').replaceChildren(...proxies.map(proxy => {
+  $('#nodes').replaceChildren(...proxies.map((proxy, index) => {
     const line = element('div', 'entry');
     const nameWrap = element('div');
     const label = element('b', 'node-name', proxy.name);
@@ -1838,7 +1952,7 @@ function renderProxies() {
     }, 'link');
     remove.style.color = 'var(--danger)';
     actions.append(toggle, button('编辑', () => proxyPanel(proxy), 'link'), remove);
-    line.append(nameWrap, element('span', 'protocol', proxy.type),
+    line.append(element('span', 'record-number', String(index + 1)), nameWrap, element('span', 'protocol', proxy.type),
       element('span', 'badge ' + (proxy.enabled ? 'ready' : 'idle'), proxy.enabled ? '已启用' : '已停用'), actions);
     return line;
   }));
@@ -1898,10 +2012,54 @@ function proxyPanel(proxy) {
     element('h3', '', '用户名（可选）'), username, dialogActions(save));
 }
 
-// 设置页服务配置与改密弹窗
-$('#copy-server-ip').onclick = () => copyText($('#server-public-ip').textContent, '已复制本机公网 IP，可粘贴到达可云白名单');
+// 设置页分组
+const settingsTabs = [...document.querySelectorAll('.settings-tabs [role=tab]')];
+const settingsCard = $('.settings-card');
 
-  function syncServiceSettingsForm() {
+function selectSettingsTab(tab) {
+  for (const item of settingsTabs) {
+    const active = item === tab;
+    item.tabIndex = active ? 0 : -1;
+    item.setAttribute('aria-selected', String(active));
+    $('#' + item.getAttribute('aria-controls')).hidden = !active;
+  }
+
+  settingsCard.hidden = tab.id === 'personal-tab';
+  if (tab.id === 'limits-tab') updateDemoSummary();
+  if (tab.id === 'runtime-tab') $('#settings-health').textContent = duckIpHealth.textContent;
+}
+
+settingsTabs.forEach((tab, index) => {
+  tab.onclick = () => selectSettingsTab(tab);
+  tab.onkeydown = event => {
+    const count = settingsTabs.length;
+    const next = {
+      ArrowLeft: (index + count - 1) % count,
+      ArrowRight: (index + 1) % count,
+      Home: 0,
+      End: count - 1
+    }[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    selectSettingsTab(settingsTabs[next]);
+    settingsTabs[next].focus();
+  };
+});
+
+function updateDemoSummary() {
+  const { codes, files } = readDemoLimits();
+  $('#demo-limits-summary').textContent = '获取验证码 ' + codes + ' 次 · 下载文件 ' + files + ' 次';
+}
+
+$('#settings-demo-limits').onclick = () => demoLimitPanel();
+$('#settings-ip').textContent = $('#server-public-ip').textContent;
+$('#copy-settings-ip').onclick = $('#copy-server-ip').onclick = () => copyText($('#server-public-ip').textContent, '已复制出口公网 IP');
+settingsCard.oninput = () => {
+  $('#service-save-state').textContent = '有未保存的修改';
+};
+
+function syncServiceSettingsForm() {
+  $('#service-save-state').textContent = '服务配置仅在本次演示中有效。';
   $('#public-api-enabled').value = serviceConfig.publicApiEnabled ? '1' : '0';
   $('#public-base').value = serviceConfig.publicBaseUrl;
   $('#backup-base').value = serviceConfig.backupBaseUrl;
@@ -1917,6 +2075,13 @@ $('#copy-server-ip').onclick = () => copyText($('#server-public-ip').textContent
 }
 
 $('#save-service-settings').onclick = () => {
+  const invalid = settingsCard.querySelector(':invalid');
+  if (invalid) {
+    selectSettingsTab($('#' + invalid.closest('[role=tabpanel]').getAttribute('aria-labelledby')));
+    invalid.reportValidity();
+    return;
+  }
+
   serviceConfig.publicApiEnabled = $('#public-api-enabled').value === '1';
   serviceConfig.publicBaseUrl = $('#public-base').value.trim() || 'https://668.5689889.uk';
   serviceConfig.backupBaseUrl = $('#backup-base').value.trim();
@@ -1924,12 +2089,13 @@ $('#save-service-settings').onclick = () => {
   serviceConfig.htmlFetchMode = $('#html-fetch-mode').value;
   serviceConfig.trustProxyHeaders = $('#trust-proxy-headers').value;
   serviceConfig.minIntervalSeconds = Math.max(1, Number($('#min-interval').value) || 5);
-  serviceConfig.cacheSeconds = Math.max(0, Number($('#cache-seconds').value) || 8);
+  serviceConfig.cacheSeconds = Number($('#cache-seconds').value || 8);
   serviceConfig.maxCodeAgeSeconds = Math.max(30, Math.min(3600, Number($('#max-code-age').value) || 300));
   serviceConfig.checkConcurrency = Math.max(1, Math.min(10, Number($('#check-concurrency').value) || 3));
   serviceConfig.recordRetentionDays = Math.max(7, Math.min(180, Number($('#record-retention').value) || 30));
   serviceConfig.defaultApiId = $('#default-api-id').value.trim();
-  announce(serviceConfig.publicApiEnabled ? '已保存接码服务配置（含主备域名与 /GetHTML 拉码模式）' : '已保存配置：对外接码总开关已切换为维护暂停（外部统一返回 503）');
+  syncServiceSettingsForm();
+  announce(serviceConfig.publicApiEnabled ? '已保存服务配置' : '已保存服务配置，对外服务已暂停');
 };
 
 $('#change-password').onclick = () => {
@@ -2085,8 +2251,11 @@ for (const item of navigation) {
     document.title = 'TeleHub · ' + item.textContent;
     $('#current').textContent = item.textContent;
     if (view === 'history') renderHistory();
-    if (view === 'proxies') renderProxies();
-    if (view === 'settings') syncServiceSettingsForm();
+    if (view === 'proxies') {
+      setDuckIpEditing(false);
+      renderProxies();
+    }
+    if (view === 'settings') selectSettingsTab($('.settings-tabs [aria-selected=true]'));
     setDrawer(false);
     window.scrollTo(0, 0);
   };

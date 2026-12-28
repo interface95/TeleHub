@@ -194,14 +194,15 @@ select option { background: var(--surface) }
 .history-summary .ok strong { color: light-dark(#117451,#76c8ac) }
 .history-summary .warn strong { color: light-dark(#945900,#f0c066) }
 .history-summary .err strong { color: light-dark(#b72a30,#f4908b) }
-.record-account-btn { cursor: pointer; background: none; border: 0; padding: 0; text-align: left; width: 100% }
+.record-account-btn { justify-content: flex-start; white-space: normal; text-align: left; width: 100% }
 .record-account-btn:hover .identity b { color: var(--accent) }
 .multi-input { width: 100%; min-height: 120px; margin-top: 10px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--hover); color: var(--ink); font: 13px/1.6 "SFMono-Regular", Consolas, monospace; resize: vertical }
 .recent-codes { display: flex; justify-content: center; flex-wrap: wrap; gap: 6px; margin-top: 10px; font-size: 12px; color: var(--muted) }
 .recent-codes span { padding: 2px 7px; border-radius: 5px; background: var(--surface); border: 1px solid var(--line); font-family: "SFMono-Regular", Consolas, monospace }
-.stock-grid { width: 100%; table-layout: auto; border-collapse: collapse; margin-top: 12px; font-size: 13px }
+dialog:has(.stock-grid) { width: min(570px, 94vw) }
+.stock-grid { width: 100%; table-layout: auto; border-collapse: collapse; margin-top: 12px; font-size: 13px; white-space: normal }
 .stock-grid th, .stock-grid td { padding: 9px 10px; border-bottom: 1px solid var(--line); text-align: left; height: auto; width: auto }
-.stock-grid th:first-child, .stock-grid td:first-child, .stock-grid th:last-child, .stock-grid td:last-child { width: auto; padding-left: 10px }
+.stock-grid :is(th,td):first-child { white-space: nowrap; text-align: center }
 .stock-grid tr.clickable { cursor: pointer }
 .stock-grid tr.clickable:hover { background: var(--hover) }
 .stock-ready-num { font-weight: 600; color: light-dark(#117451,#76c8ac) }
@@ -213,6 +214,8 @@ select option { background: var(--surface) }
 .status-sub { font-size: 11.5px; color: var(--muted) }
 .duckip-panel, .settings-card { margin-bottom: 18px }
 .subnote { margin-top: 5px; font-size: 12.5px; color: var(--muted); line-height: 1.5 }
+.duckip-panel .toolbar { flex-wrap: wrap }
+.duckip-panel .toolbar > :first-child { flex: 1 1 360px }
 .duckip-toolbar-actions { display: flex; gap: 8px; flex-wrap: wrap }
 .duckip-toolbar-actions button { height: 36px; padding: 0 13px; font-size: 13px; gap: 6px }
 .duckip-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 18px; padding: 4px 20px 18px }
@@ -220,13 +223,11 @@ select option { background: var(--surface) }
 .field > span { font-size: 12.5px; font-weight: 550; color: var(--secondary) }
 .field .box { width: 100%; height: 38px; padding: 0 12px; background: var(--hover) }
 .field .box:focus { background: var(--surface) }
-.duckip-rules { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 20px 18px }
+.duckip-rules { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px }
 .duckip-rules span { padding: 4px 9px; border-radius: 6px; font-size: 12px; color: var(--secondary); background: var(--subtle); border: 1px solid var(--line) }
 .duckip-result { margin: 0 20px 18px; padding: 12px 14px; border-radius: 10px; font-size: 13px; line-height: 1.6; border: 1px solid var(--line); background: var(--subtle) }
 .duckip-result.ok { border-color: light-dark(#008a6044,#46cd9844); background: light-dark(#008a6010,#46cd9814); color: light-dark(#117451,#76c8ac) }
 .duckip-result.fail { border-color: #ed575944; background: #ed575914; color: light-dark(#b72a30,#f4908b) }
-.settings-card-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 20px; border-top: 1px solid var(--line); background: var(--hover) }
-.settings-card-foot .primary { height: 36px; padding: 0 14px; font-size: 13px }
 .buyer-card { margin-top: 14px; padding: 18px; border-radius: 12px; background: var(--subtle); border: 1px solid var(--border); text-align: center }
 .buyer-card .buyer-phone { font-size: 13px; color: var(--muted) }
 .buyer-code { margin: 10px 0 6px; font: 700 32px/1.2 "SFMono-Regular", Consolas, monospace; letter-spacing: 6px; color: var(--ink) }
@@ -241,13 +242,14 @@ select option { background: var(--surface) }
 table { border-spacing: 0; width: 100%; table-layout: fixed; font-variant-numeric: tabular-nums; color: var(--secondary); white-space: nowrap }
 th, td { text-align: left; border-bottom: 1px solid var(--line); padding: 0 6px }
 th { background: var(--subtle); color: var(--muted); font-weight: 550; font-size: 13px; height: 42px }
-th:first-child,td:first-child { width: 54px; padding-left: 20px }
-th:nth-child(2) { width: 21% }
-th:nth-child(3) { width: 22% }
-th:nth-child(4) { width: 11% }
-th:nth-child(5) { width: 14% }
-th:last-child, td:last-child { width: 170px }
-.compact td { height: 57px }
+#account-table :is(th,td):first-child { width: 54px; padding-left: 20px }
+th.record-number { width: 44px }
+#account-table th:nth-child(3) { width: 22% }
+#account-table th:nth-child(4) { width: 20% }
+#account-table th:nth-child(5) { width: 10% }
+#account-table th:nth-child(6) { width: 12% }
+#account-table :is(th,td):last-child { width: 170px }
+.compact #account-table td { height: 57px }
 td { height: 66px }
 tbody tr:hover, tbody tr:has(.more[aria-expanded=true]), #records .entry:hover, #nodes .entry:hover { background: var(--hover) }
 tbody tr:has(input:checked) { background: light-dark(#ec7e5b12,#ec7e5b10) }
@@ -299,7 +301,7 @@ code, pre { font: 13px/1.6 "SFMono-Regular", Consolas, "Liberation Mono", monosp
 #account-menu button:hover, #account-menu button:focus-visible { background: var(--line); outline-offset: -2px }
 #account-menu .delete-item:hover { background: #ed57591a }
 @media (min-width: 711px) {
-  td:nth-child(6) { white-space: normal }
+  #account-table td:nth-child(7), #account-table .identity small { white-space: normal }
   .last { display: inline-block; line-height: 1.45; font-variant-numeric: tabular-nums }
 }
 
@@ -336,7 +338,7 @@ dt { color: var(--muted) }
 dd { justify-self: end; min-width: 0 }
 dd code { font-size: 12px }
 .account-select { width: 100%; margin-top: 10px }
-#preferences-panel select.box, #body select.account-select, .duckip-grid select.box {
+#settings select.box, #body select.account-select, .duckip-grid select.box {
   appearance: none; padding-right: 32px;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m4 6 4 4 4-4' stroke='%23878787' fill='none' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   background-size: 16px; background-position: right 10px center; background-repeat: no-repeat;
@@ -353,12 +355,25 @@ pre { font-size: 12px; padding: 18px; background: var(--canvas); color: var(--in
 .samples span { margin-left: auto; font-size: 13px; color: var(--muted) }
 #notice:not(:empty), #toast:not(:empty) { position: fixed; bottom: 26px; left: 50%; transform: translateX(-50%); color: white; background: #333; border-radius: 10px; padding: 12px 20px; width: max-content; max-width: 94vw; box-shadow: 0 5px 15px #1427491c }
 .entry, #preferences-panel label { border-top: 1px solid var(--line); padding: 16px 24px }
-.entry { display: grid; grid-template-columns: 1.2fr 1.2fr .8fr 110px; align-items: center; gap: 12px; justify-items: start }
+.entry { display: grid; grid-template-columns: 36px 1.2fr 1.2fr .8fr 126px; align-items: center; gap: 12px; justify-items: start }
 .entry.labels { padding-block: 0; height: 42px; background: var(--subtle); color: var(--muted); font-size: 13px; font-weight: 550; border-top: 0 }
 #nodes .row-actions { justify-self: start; gap: 18px }
 #nodes .row-actions button { min-height: 36px }
 .entry time { font-variant-numeric: tabular-nums }
+#history .entry { grid-template-columns: 36px minmax(0, 1.2fr) minmax(0, 1.2fr) minmax(0, .9fr) 110px 84px }
+.record-number { justify-self: center; text-align: center; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums }
+.record-access, .record-access a { display: flex; gap: 5px; align-items: center; font-size: 13px }
+.record-access a { min-height: 32px; text-decoration: none; font-weight: 550 }
+.record-access a:hover { text-decoration: underline }
+.record-access svg { width: 16px; height: 16px }
+.record-access { flex-wrap: wrap; row-gap: 0 }
+.edit-limits { flex-basis: 100%; justify-content: start; min-height: 26px; color: var(--secondary); font-size: 12.5px }
+.edit-limits:hover { color: var(--accent); text-decoration: underline }
+.demo-limits .field { align-items: stretch }
+.demo-limits .subnote { margin-top: 14px }
+.demo-limits .link { margin-right: auto; font-size: 13px }
 #records .entry { padding-block: 13px }
+#records .entry > div, #records .identity { min-width: 0; overflow-wrap: anywhere }
 #records .entry time { white-space: nowrap }
 .node-name { gap: 10px; font-weight: 500; overflow-wrap: anywhere; min-width: 0 }
 .protocol { color: var(--secondary); font: 12px/1.5 "SFMono-Regular", Consolas, monospace; border-radius: 6px; background: var(--subtle); padding: 3px 7px }
@@ -367,7 +382,31 @@ pre { font-size: 12px; padding: 18px; background: var(--canvas); color: var(--in
 .proxy-summary span { display: flex; gap: 7px; align-items: center }
 .proxy-summary span::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--muted) }
 #enabled-count::before { background: #54b698 }
-#settings { max-width: 880px }
+#settings { max-width: 920px; --section-pad: 24px }
+.settings-tabs { display: flex; gap: 24px; border-bottom: 1px solid var(--border); margin-bottom: 20px }
+.settings-tabs button { min-height: 46px; padding-inline: 4px; border-bottom: 2px solid transparent; color: var(--muted) }
+.settings-tabs button:hover { color: var(--ink) }
+.settings-tabs [aria-selected=true] { color: var(--accent); border-color: currentColor; font-weight: 600 }
+.settings-group { padding: var(--section-pad) }
+.settings-group + .settings-group { border-top: 1px solid var(--line) }
+.settings-group p { margin-top: 6px; font-size: 13px; color: var(--muted) }
+.settings-row, .settings-card-foot { display: flex; align-items: center; justify-content: space-between; gap: 16px }
+.settings-row > .box { flex: none; min-width: 152px; font-size: 14px }
+.settings-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 20px; margin-top: 18px }
+.timing-fields { grid-template-columns: repeat(3, minmax(0, 1fr)) }
+.settings-fields .field { align-items: stretch; gap: 8px }
+.settings-fields .field > span { font-size: 13px }
+.settings-fields .field .box { font-size: 14px; font-weight: 400; min-width: 0; height: 40px }
+.unit-field { position: relative }
+.unit-field span { position: absolute; top: 50%; transform: translateY(-50%); right: 13px; color: var(--muted); pointer-events: none }
+.unit-field input.box { padding-right: 40px }
+.runtime-status, .runtime-status span { display: flex; align-items: center; gap: 8px; flex-wrap: wrap }
+.runtime-status { margin-top: 20px; gap: 10px 28px; color: var(--muted); font-size: 13px }
+.runtime-status code, .runtime-status strong { color: var(--secondary); font-weight: 550 }
+.runtime-status button { min-height: 28px }
+.settings-card-foot { padding: 16px var(--section-pad); border-top: 1px solid var(--line); background: var(--hover) }
+.settings-card-foot .primary { min-height: 40px; padding-inline: 18px }
+#preferences-panel { margin-top: 18px }
 #preferences-panel .toolbar { padding: 20px 24px }
 #preferences-panel #defaults { font-size: 13px }
 #defaults svg { width: 16px; height: 16px }
@@ -377,6 +416,27 @@ pre { font-size: 12px; padding: 18px; background: var(--canvas); color: var(--in
 #preferences-panel select { width: 176px; margin-left: auto }
 #preferences-panel footer, #history footer { gap: 16px; border-top: 1px solid var(--line) }
 #preferences-panel footer { background: var(--hover); padding-inline: 24px }
+.access-preview { display: grid; place-items: center; min-height: 100dvh; padding: 24px 16px }
+.access-preview main { width: min(100%, 448px); min-width: 0; margin: 0; padding: 0 }
+.access-preview header, .demo-row { display: flex; align-items: center; justify-content: space-between; gap: 10px }
+.access-preview header { margin: 0 3px 18px }
+.access-preview .brand { min-height: 0; gap: 8px }
+.access-preview .brand svg { width: 30px; height: 30px }
+.demo-label { color: var(--accent); background: var(--soft); border-radius: 6px; font-size: 12px; font-weight: 550; padding: 4px 9px }
+.access-preview .panel { padding: clamp(16px, 5vw, 28px) }
+.access-preview h1 { font-size: 22px; margin-bottom: 4px }
+.access-preview code { margin-left: 6px; color: var(--secondary) }
+.access-preview section { margin-top: 22px; padding-top: 20px; border-top: 1px solid var(--line) }
+.demo-row .muted { font-variant-numeric: tabular-nums; text-align: right; overflow-wrap: anywhere }
+.demo-row h2 { flex: none }
+#sample-number { display: block; margin: 16px 0; padding: 18px 0; text-align: center; background: var(--subtle); border-radius: 10px; font: 650 32px/1.25 monospace; letter-spacing: .26em; text-indent: .26em; user-select: all }
+#get-sample { width: 100%; height: 44px }
+.demo-file { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-top: 16px }
+.demo-file > svg { color: var(--accent); background: var(--soft); width: 38px; height: 38px; padding: 8px; border-radius: 9px }
+.demo-file span { margin-right: auto; font-weight: 550 }
+.demo-file small { display: block; font-weight: 400; font-size: 12px; margin-top: 2px }
+.demo-file button { font-size: 13px; gap: 5px }
+#scope-note { margin-top: 16px; text-align: center; font-size: 12px }
 @media (prefers-reduced-motion: no-preference) {
   dialog[open], #account-menu:not([hidden]), .themes:not([hidden]) { animation: appear .14s ease-out }
   @keyframes appear { from { opacity: .45; transform: translateY(3px) } }
@@ -387,17 +447,15 @@ pre { font-size: 12px; padding: 18px; background: var(--canvas); color: var(--in
   :root { --gutter: 18px }
 }
 @media (max-width: 1340px) {
-  th:first-child, td:first-child { padding-left: 14px; width: 42px }
-  th:last-child, td:last-child { width: 149px }
+  #account-table :is(th,td):first-child { padding-left: 14px; width: 42px }
+  #account-table :is(th,td):last-child { width: 149px }
   .row-actions, .identity { gap: 9px }
   .toolbar, footer { padding: 16px }
   .entry { padding-inline: 16px }
   .filters { gap: 8px }
 }
 @media (max-width: 1200px) {
-  th:nth-child(2) { width: 22% }
-  th:nth-child(4) { width: 10% }
-  th:nth-child(5) { width: 13% }
+  th.record-number { width: 38px }
   .guid code { font-size: 12px }
   .guid { gap: 3px }
   .filters .box { padding: 0 9px; gap: 6px; font-size: 13px }
@@ -415,15 +473,19 @@ pre { font-size: 12px; padding: 18px; background: var(--canvas); color: var(--in
   .breadcrumb { margin-top: 8px }
 }
 @media (min-width: 901px) and (max-width: 1090px), (min-width: 711px) and (max-width: 870px) {
-  th:nth-child(4), td:nth-child(4) { display: none }
-  th:nth-child(2) { width: 24% }
-  th:nth-child(3) { width: 23% }
-  th:nth-child(5) { width: 15% }
+  #history .entry { grid-template-columns: 30px repeat(2, minmax(0, 1.25fr)) minmax(0, 1fr) 106px 62px; padding-inline: 12px; gap: 8px }
+  .record-access a svg { display: none }
+  #records .badge { padding-inline: 6px; gap: 4px }
+  #records .status-sub { font-size: 11px }
+  #account-table :is(th, td):nth-child(5) { display: none }
+  #account-table th:nth-child(3) { width: 24% }
+  #account-table th:nth-child(4) { width: 22% }
+  #account-table th:nth-child(6) { width: 13% }
   .avatar { width: 32px; height: 32px }
   .identity small { font-size: 11px }
   tbody .row-actions { font-size: 13px; gap: 3px }
-  th:last-child, td:last-child { width: 114px }
-  th:last-child { padding-left: 16px }
+  #account-table :is(th,td):last-child { width: 114px }
+  #account-table th:last-child { padding-left: 16px }
   .last { font-size: 12px }
 }
 @media (min-width: 901px) and (max-width: 1090px), (max-width: 870px) {
@@ -443,17 +505,20 @@ pre { font-size: 12px; padding: 18px; background: var(--canvas); color: var(--in
   #account-table thead th:first-child { display: flex; width: 100%; align-items: center; gap: 10px; padding: 0 14px; border: 0 }
   #account-table thead th:first-child::after { content: "选择本页账号" }
   #account-table tbody tr { display: grid; padding: 14px; align-items: center; gap: 5px 10px;
-    grid-template-columns: 16px 1fr auto; border-top: 1px solid var(--line) }
+    grid-template-columns: 3ch minmax(0, 1fr) auto; border-top: 1px solid var(--line) }
   #account-table td, .compact #account-table td { height: auto; padding: 0; border: 0 }
   #account-table td:first-child, #account-table td:last-child { padding: 0; width: auto }
-  #account-table td:nth-child(2) { grid-column: 2 }
-  #account-table td:nth-child(3) { grid-column: 2 / 4; grid-row: 2 }
-  #account-table td:nth-child(3) .guid::before { content: "GUID"; font-size: 11px; color: var(--muted); padding-right: 5px }
-  #account-table td:nth-child(4) { display: none }
-  #account-table td:nth-child(5) { grid-column: 3; grid-row: 1; justify-self: end }
-  #account-table td:nth-child(6) { grid-row: 3; grid-column: 2; color: var(--muted) }
+  #account-table td:first-child { justify-self: center }
+  #account-table td.record-number { grid-column: 1; grid-row: 2 }
+  #account-table td:nth-child(3) { grid-column: 2 }
+  #account-table td:nth-child(4) { grid-column: 2 / 4; grid-row: 2 }
+  #account-table td:nth-child(4) .guid::before { content: "GUID"; font-size: 11px; color: var(--muted); padding-right: 5px }
+  #account-table td:nth-child(5) { display: none }
+  #account-table td:nth-child(6) { grid-column: 3; grid-row: 1; justify-self: end }
+  #account-table td:nth-child(7) { grid-row: 3; grid-column: 2; color: var(--muted); white-space: normal }
+  #account-table .identity small { white-space: normal; overflow-wrap: anywhere }
   .last { font-size: 12px }
-  #account-table td:nth-child(6)::before { content: "上次拉取  "; font-size: 12px; white-space: pre }
+  #account-table td:nth-child(7)::before { content: "上次拉取  "; font-size: 12px; white-space: pre }
   #account-table td:last-child { grid-column: 3; grid-row: 3; justify-self: end }
   .compact #account-table tbody tr { padding-block: 7px; row-gap: 0 }
   .row-actions { font-size: 13px }
@@ -466,21 +531,38 @@ pre { font-size: 12px; padding: 18px; background: var(--canvas); color: var(--in
   #preferences-panel select { flex-shrink: 0 }
   #preferences-panel .toolbar, #preferences-panel footer { padding-inline: 16px }
   .duckip-grid, .detail-edit-grid { grid-template-columns: 1fr }
-  .settings-card-foot { flex-direction: column; align-items: stretch }
+  #settings { --section-pad: 18px }
+  .settings-tabs { gap: 12px; justify-content: space-between }
+  .settings-tabs button { gap: 6px; font-size: 13px }
+  #settings .box, .settings-fields .field .box, .settings-card-foot .primary { min-height: 44px }
   #nodes .row-actions { justify-self: end }
   .protocol { margin-left: 43px }
   .theme-picker .themes button { height: 40px }
   #account-menu button { height: 44px }
   footer { border-top: 1px solid var(--line); flex-wrap: wrap; gap: 12px }
-  .entry { grid-template-columns: minmax(0,1fr) auto; gap: 6px }
+  .entry { grid-template-columns: 3ch minmax(0,1fr) auto; gap: 6px }
+  #nodes .record-number { grid-row: 1 / 3 }
+  #nodes .status-sub { overflow-wrap: anywhere }
+  #history .entry { grid-template-columns: 3ch minmax(0, 1.1fr) minmax(0, 1fr) }
+  #records .record-number { grid-row: 1 / 4 }
+  .record-access { grid-column: 2 / -1; gap: 10px }
+  .edit-limits { flex-basis: auto; min-height: 32px }
+  .record-access a span::after { content: "访问地址" }
   .entry.labels { display: none }
-  .entry .badge { grid-row: 1; grid-column: 2; justify-self: end }
+  #nodes .badge { grid-row: 1; grid-column: 3; justify-self: end }
   .entry time { justify-self: end; font-size: 12px }
   .entry .node-name { font-size: 14px; max-width: 100% }
   #preferences-panel label { padding-inline: 16px }
   #preferences-panel select { width: 122px }
 }
 @media (max-width: 560px) {
+  #settings { --section-pad: 16px }
+  .settings-tabs { display: grid; grid-template-columns: 1fr 1fr; padding: 4px; background: var(--line); border: 0; border-radius: 12px; gap: 4px; margin-bottom: 14px }
+  .settings-tabs button { min-height: 44px; border: 0; border-radius: 8px }
+  .settings-tabs [aria-selected=true] { background: var(--surface); box-shadow: var(--shadow) }
+  .settings-fields { grid-template-columns: minmax(0, 1fr); gap: 14px; margin-top: 14px }
+  .settings-card-foot, .settings-row { flex-direction: column; align-items: stretch; gap: 12px }
+  .settings-fields .field .box { font-size: 16px }
   h2 { font-size: 17px }
   .heading { grid-template-columns: 1fr auto }
   .heading:has(#export-api:not([hidden])) .breadcrumb { grid-column: 1 / -1 }
@@ -513,7 +595,7 @@ pre { font-size: 12px; padding: 18px; background: var(--canvas); color: var(--in
   #accounts .stats { display: grid; grid-template-columns: repeat(2, 1fr) }
   #accounts .stats button { height: 32px; gap: 8px }
   #stock-summary-btn { grid-column: 1 / -1; justify-content: center; margin-left: 0 !important }
-  .duckip-whitelist, .duckip-rules, .duckip-result { margin-inline: 14px }
+  .duckip-whitelist, .duckip-result { margin-inline: 14px }
   .duckip-grid { padding: 4px 14px 14px }
   .history-summary { padding: 12px 14px; gap: 8px 12px }
   .filters { flex-wrap: wrap; row-gap: 12px }
@@ -550,12 +632,16 @@ pre { font-size: 12px; padding: 18px; background: var(--canvas); color: var(--in
   .pages button, .pages span { width: 26px }
 }
 @media (max-width: 420px) {
-  #account-table td:nth-child(6)::before { display: none }
+  .demo-file button { width: 100% }
+  #account-table td:nth-child(7)::before { display: none }
+  .stock-grid :is(th, td) { padding-inline: 4px; font-size: 12px }
+  .stock-grid th:nth-child(n+3) { width: 3em }
   .row-actions .row-action, .row-actions .more { width: 34px }
   .stats button { min-height: 32px }
   #history .stats button { flex: 1; padding-inline: 4px }
 }
 @media (max-width: 360px) {
+  .duckip-toolbar-actions button { padding-inline: 6px }
   .workspace { font-size: 12px; margin-right: 3px }
   .strip { font-size: 10px; gap: 4px }
   #profile { margin-left: 0 }

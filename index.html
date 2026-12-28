@@ -5,8 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'">
   <title>TeleHub · 账号管理</title>
-  <link rel="stylesheet" href="preview.css?v=20261225">
-  <script src="preview.js?v=20261225c" defer></script>
+  <link rel="stylesheet" href="preview.css?v=20261228e">
+  <script src="demo-limits.js" defer></script>
+  <script src="preview.js?v=20261228e" defer></script>
 </head>
 <body>
   <svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -120,6 +121,7 @@
         <table>
           <thead><tr>
             <th><input type="checkbox" id="all" aria-label="选择本页账号"></th>
+            <th class="record-number">序号</th>
             <th>Telegram 账号</th><th>接码 GUID / 链接</th><th>分组</th><th>接码状态</th>
             <th>最近拉取</th><th>操作</th>
           </tr></thead>
@@ -145,7 +147,8 @@
           </div>
           <div class="duckip-toolbar-actions">
             <button id="duckip-test" class="box"><svg><use href="#icon-check"/></svg>一键测试提取</button>
-            <button id="duckip-save" class="primary">保存配置</button>
+            <button id="duckip-toggle" class="primary" aria-expanded="false" aria-controls="duckip-config">设置</button>
+            <button id="duckip-save" class="primary" hidden>保存配置</button>
           </div>
         </div>
         <div class="duckip-whitelist">
@@ -153,7 +156,7 @@
           <button id="copy-server-ip" class="link" type="button">复制 IP</button>
           <span class="muted">· 通道健康：<b id="duckip-health">正常（未熔断）</b></span>
         </div>
-        <div class="duckip-grid">
+        <div id="duckip-config" class="duckip-grid" hidden>
           <label class="field">
             <span>提取接口（ApiBase）</span>
             <input id="duck-api" class="box" type="url" placeholder="http://api.duckip.com/web_v1/ip/get-ip-v3">
@@ -194,13 +197,13 @@
             <span>产品类型（pt）</span>
             <input id="duck-pt" class="box" type="number" min="1" max="99" value="9">
           </label>
-        </div>
-        <div class="duckip-rules">
-          <span>250ms 全局提取节流</span>
-          <span>三层国家一致校验</span>
-          <span>出口 IP 实测核验</span>
-          <span>3 次失败硬阻断不直连</span>
-          <span>509 过期自动换同国节点</span>
+          <div class="duckip-rules">
+            <span>250ms 全局提取节流</span>
+            <span>三层国家一致校验</span>
+            <span>出口 IP 实测核验</span>
+            <span>3 次失败硬阻断不直连</span>
+            <span>509 过期自动换同国节点</span>
+          </div>
         </div>
         <div id="duckip-result" class="duckip-result" hidden></div>
       </div>
@@ -208,7 +211,7 @@
         <div class="toolbar"><h2>自定义静态代理（可选单号覆盖）</h2><span id="proxy-count" class="muted"></span>
           <div class="proxy-summary"><span id="enabled-count"></span><span id="disabled-count"></span></div>
         </div>
-        <div class="entry labels"><span>代理名称 / 地址</span><span>协议</span><span>状态</span><span>操作</span></div>
+        <div class="entry labels"><span class="record-number">序号</span><span>代理名称 / 地址</span><span>协议</span><span>状态</span><span>操作</span></div>
         <div id="nodes"></div>
       </div>
     </section>
@@ -243,7 +246,7 @@
       </div>
       <div class="panel">
         <div class="history-summary" id="history-summary"></div>
-        <div class="entry labels"><span>Telegram 账号</span><span>接码 GUID / 出口</span><span>结果与验证码</span><span>时间与来源 IP</span></div>
+        <div class="entry labels"><span class="record-number">序号</span><span>Telegram 账号</span><span>接码 GUID / 出口</span><span>结果与验证码</span><span>时间与来源 IP</span><span>访问地址</span></div>
         <div id="records" role="group" aria-label="拉取记录列表" tabindex="-1"></div>
         <footer>
           <div><span id="record-count" aria-live="polite"></span>
@@ -256,94 +259,141 @@
       </div>
     </section>
     <section id="settings" hidden>
+      <div class="settings-tabs" role="tablist" aria-label="设置分组">
+        <button role="tab" id="service-tab" aria-controls="service-settings" aria-selected="true"><svg aria-hidden="true"><use href="#icon-link"/></svg>服务与链接</button>
+        <button role="tab" id="limits-tab" aria-controls="limit-settings" aria-selected="false" tabindex="-1"><svg aria-hidden="true"><use href="#icon-history"/></svg>次数与频率</button>
+        <button role="tab" id="runtime-tab" aria-controls="runtime-settings" aria-selected="false" tabindex="-1"><svg aria-hidden="true"><use href="#icon-server"/></svg>运行与记录</button>
+        <button role="tab" id="personal-tab" aria-controls="personal-settings" aria-selected="false" tabindex="-1"><svg aria-hidden="true"><use href="#icon-lock"/></svg>安全与偏好</button>
+      </div>
       <div class="panel settings-card">
-        <div class="toolbar"><h2>接码服务与安全设置</h2><button class="box" id="change-password"><svg><use href="#icon-lock"/></svg>修改登录密码</button></div>
-        <div class="duckip-whitelist">
-          <span>本机出口公网 IP（添加到可云白名单）：<strong id="server-public-ip">203.0.113.45</strong></span>
-          <button id="copy-server-ip" class="link" type="button">复制 IP</button>
-          <span class="muted">· 通道健康：<b id="duckip-health">正常（未熔断）</b></span>
-        </div>
-        <div class="duckip-grid">
-          <label class="field">
-            <span>对外接码总开关（维护模式一键停服）</span>
+        <section id="service-settings" role="tabpanel" aria-labelledby="service-tab">
+          <div class="settings-group settings-row">
+            <div>
+              <h2><label for="public-api-enabled">对外接码服务</label></h2>
+              <p>暂停后，外部访问将显示维护提示。</p>
+            </div>
             <select id="public-api-enabled" class="box">
-              <option value="1">正常对外接码（运行中）</option>
-              <option value="0">维护暂停（外部链接统一返回 503）</option>
+              <option value="1">正常运行</option>
+              <option value="0">暂停服务</option>
             </select>
-          </label>
-          <label class="field">
-            <span>主对外接码域名（拼接买家链接）</span>
-            <input id="public-base" class="box" type="url" placeholder="https://668.5689889.uk">
-          </label>
-          <label class="field">
-            <span>备用接码域名（主域名标红时秒切）</span>
-            <input id="backup-base" class="box" type="url" placeholder="https://backup.example.uk">
-          </label>
-          <label class="field">
-            <span>接码路径前缀（如 ly → /ly/{guid}/GetHTML）</span>
-            <input id="link-prefix" class="box" type="text" placeholder="ly" maxlength="24">
-          </label>
-          <label class="field">
-            <span>/GetHTML 首屏拉码模式</span>
-            <select id="html-fetch-mode" class="box">
-              <option value="on_click">按需点击（首屏0代理，脚本或?auto=1自动直出）</option>
-              <option value="ssr_direct">SSR 直出兼容（打开即服务端直出验证码）</option>
-            </select>
-          </label>
-          <label class="field">
-            <span>反代真实 IP 信任模式（套 CF/Nginx 必选）</span>
-            <select id="trust-proxy-headers" class="box">
-              <option value="none">直连部署（取源连接 IP）</option>
-              <option value="nginx">Nginx 反代（读取 X-Real-IP / X-Forwarded-For）</option>
-              <option value="cloudflare">Cloudflare CDN（读取 CF-Connecting-IP）</option>
-            </select>
-          </label>
-          <label class="field">
-            <span>单号最短间隔（秒）</span>
-            <input id="min-interval" class="box" type="number" min="1" max="3600" value="5">
-          </label>
-          <label class="field">
-            <span>单号短期缓存（秒 · 防并发刷码）</span>
-            <input id="cache-seconds" class="box" type="number" min="0" max="300" value="8">
-          </label>
-          <label class="field">
-            <span>新码有效时效门槛（秒 · 防旧码误导）</span>
-            <input id="max-code-age" class="box" type="number" min="30" max="3600" value="300">
-          </label>
-          <label class="field">
-            <span>默认 Telegram API ID（无 JSON 时兜底）</span>
-            <input id="default-api-id" class="box" type="number" placeholder="例如 2040">
-          </label>
-          <label class="field">
-            <span>批量查号并发上限（1–10，防代理积压）</span>
-            <input id="check-concurrency" class="box" type="number" min="1" max="10" value="3">
-          </label>
-          <label class="field">
-            <span>拉取记录自动保留天数（7–180 天）</span>
-            <input id="record-retention" class="box" type="number" min="7" max="180" value="30">
-          </label>
-        </div>
+          </div>
+          <div class="settings-group">
+            <h2>访问链接</h2>
+            <div class="settings-fields">
+              <label class="field">
+                <span>主域名</span>
+                <input id="public-base" class="box" type="url" placeholder="https://example.com">
+              </label>
+              <label class="field">
+                <span>备用域名</span>
+                <input id="backup-base" class="box" type="url" placeholder="选填">
+              </label>
+              <label class="field">
+                <span>路径前缀</span>
+                <input id="link-prefix" class="box" type="text" placeholder="ly" maxlength="24">
+              </label>
+              <label class="field">
+                <span>首屏取码方式</span>
+                <select id="html-fetch-mode" class="box">
+                  <option value="on_click">点击按钮后获取</option>
+                  <option value="ssr_direct">打开页面时自动获取</option>
+                </select>
+              </label>
+            </div>
+          </div>
+        </section>
+        <section id="limit-settings" role="tabpanel" aria-labelledby="limits-tab" hidden>
+          <div class="settings-group settings-row">
+            <div>
+              <h2>演示地址默认次数</h2>
+              <p id="demo-limits-summary"></p>
+            </div>
+            <button class="box" id="settings-demo-limits">修改默认次数</button>
+          </div>
+          <div class="settings-group">
+            <h2>请求频率与缓存</h2>
+            <div class="settings-fields timing-fields">
+              <label class="field">
+                <span>单号最短请求间隔</span>
+                <span class="unit-field"><input id="min-interval" class="box" type="number" min="1" max="3600"><span>秒</span></span>
+              </label>
+              <label class="field">
+                <span>缓存时长</span>
+                <span class="unit-field"><input id="cache-seconds" class="box" type="number" min="0" max="300"><span>秒</span></span>
+              </label>
+              <label class="field">
+                <span>验证码有效期</span>
+                <span class="unit-field"><input id="max-code-age" class="box" type="number" min="30" max="3600"><span>秒</span></span>
+              </label>
+            </div>
+          </div>
+        </section>
+        <section id="runtime-settings" role="tabpanel" aria-labelledby="runtime-tab" hidden>
+          <div class="settings-group">
+            <h2>运行参数</h2>
+            <div class="settings-fields">
+              <label class="field">
+                <span>默认 Telegram API ID</span>
+                <input id="default-api-id" class="box" type="number" placeholder="选填">
+              </label>
+              <label class="field">
+                <span>批量查号并发上限</span>
+                <span class="unit-field"><input id="check-concurrency" class="box" type="number" min="1" max="10"><span>个</span></span>
+              </label>
+            </div>
+          </div>
+          <div class="settings-group">
+            <h2>记录与网络</h2>
+            <div class="settings-fields">
+              <label class="field">
+                <span>拉取记录保留时间</span>
+                <span class="unit-field"><input id="record-retention" class="box" type="number" min="7" max="180"><span>天</span></span>
+              </label>
+              <label class="field">
+                <span>客户端 IP 来源</span>
+                <select id="trust-proxy-headers" class="box">
+                  <option value="none">直连</option>
+                  <option value="nginx">Nginx 反向代理</option>
+                  <option value="cloudflare">Cloudflare CDN</option>
+                </select>
+              </label>
+            </div>
+            <div class="runtime-status">
+              <span>出口公网 IP <code id="settings-ip"></code><button class="link" id="copy-settings-ip">复制 IP</button></span>
+              <span>通道状态 <strong id="settings-health"></strong></span>
+            </div>
+          </div>
+        </section>
         <div class="settings-card-foot">
-          <span class="muted">单号并发自动排队，死号自动熔断；数据库与私有 Session 支持站外热备。</span>
+          <span class="muted" id="service-save-state" role="status">服务配置仅在本次演示中有效。</span>
           <button id="save-service-settings" class="primary">保存服务配置</button>
         </div>
       </div>
-      <div class="panel" id="preferences-panel">
-        <div class="toolbar"><h2>使用偏好</h2><button class="link" id="defaults"><svg><use href="#icon-reset"/></svg>恢复默认</button></div>
-        <label>
-          <svg aria-hidden="true"><use href="#icon-rows"/></svg>
-          <span>账号列表密度<small>调整账号列表的行高</small></span>
-          <select aria-label="账号列表密度" id="density" class="box"><option value="normal">标准</option><option value="compact">紧凑</option></select></label>
-        <label>
-          <svg aria-hidden="true"><use href="#icon-list"/></svg>
-          <span>每页账号数量<small>设置账号列表每页显示的条数</small></span>
-          <select aria-label="每页账号数量" id="page-size" class="box"><option value="8">8 条</option><option value="16">16 条</option><option value="32">32 条</option></select></label>
-        <label>
-          <svg aria-hidden="true"><use href="#icon-folder"/></svg>
-          <span>默认导入分组<small>未筛选分组时，导入账号默认归入此组</small></span>
-          <select aria-label="默认导入分组" id="default-group" class="box"></select></label>
-        <footer><span id="saved" role="status">主题和偏好保存在此浏览器中，演示数据刷新后重置。</span></footer>
-      </div>
+      <section id="personal-settings" role="tabpanel" aria-labelledby="personal-tab" hidden>
+        <div class="panel settings-group settings-row">
+          <div>
+            <h2>账号安全</h2>
+            <p>修改管理员密码后，其他设备需要重新登录。</p>
+          </div>
+          <button class="box" id="change-password"><svg aria-hidden="true"><use href="#icon-lock"/></svg>修改登录密码</button>
+        </div>
+        <div class="panel" id="preferences-panel">
+          <div class="toolbar"><h2>使用偏好</h2><button class="link" id="defaults"><svg><use href="#icon-reset"/></svg>恢复默认</button></div>
+          <label>
+            <svg aria-hidden="true"><use href="#icon-rows"/></svg>
+            <span>账号列表密度<small>调整账号列表的行高</small></span>
+            <select aria-label="账号列表密度" id="density" class="box"><option value="normal">标准</option><option value="compact">紧凑</option></select></label>
+          <label>
+            <svg aria-hidden="true"><use href="#icon-list"/></svg>
+            <span>每页账号数量<small>设置账号列表每页显示的条数</small></span>
+            <select aria-label="每页账号数量" id="page-size" class="box"><option value="8">8 条</option><option value="16">16 条</option><option value="32">32 条</option></select></label>
+          <label>
+            <svg aria-hidden="true"><use href="#icon-folder"/></svg>
+            <span>默认导入分组<small>未筛选分组时，导入账号默认归入此组</small></span>
+            <select aria-label="默认导入分组" id="default-group" class="box"></select></label>
+          <footer><span id="saved" role="status">主题和偏好保存在此浏览器中，演示数据刷新后重置。</span></footer>
+        </div>
+      </section>
     </section>
   </main>
   <div id="account-menu" role="menu" aria-label="账号操作" hidden></div>
