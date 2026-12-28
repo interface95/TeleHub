@@ -648,3 +648,18 @@ pre { font-size: 12px; padding: 18px; background: var(--canvas); color: var(--in
   .topbar > button, #switch-theme { width: 32px; height: 32px }
   .topbar { gap: 2px }
 }
+
+/* 认证遮罩层与真实文件上传区 */
+#auth-gate { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; padding: 20px; background: color-mix(in srgb, var(--canvas) 92%, transparent); backdrop-filter: blur(8px) }
+.auth-card { width: min(400px, 100%); background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 26px 24px; box-shadow: var(--shadow); display: grid; gap: 14px }
+.auth-card h2 { font-size: 19px; font-weight: 700 }
+.auth-card p { font-size: 13px; color: var(--muted) }
+.auth-card input { width: 100% }
+.auth-err { font-size: 13px; color: var(--danger); min-height: 18px }
+.upload-drop { border: 1.5px dashed var(--border); border-radius: 10px; padding: 16px; text-align: center; background: var(--subtle); display: grid; gap: 8px; place-items: center }
+.upload-drop input[type=file] { max-width: 100%; font-size: 13px }
+.upload-drop.dragover { border-color: var(--accent); background: var(--soft) }
+.upload-btns { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center }
+.upload-preview { max-height: 160px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 12.5px; display: grid; gap: 6px; background: var(--surface) }
+.upload-preview-row { display: flex; justify-content: space-between; align-items: center; gap: 8px }
+#stock-summary-btn, .history-export-btn { margin-left: auto }
